@@ -1,0 +1,130 @@
+{
+  "centralVersion": "4.11.0-synthetic",
+  "requestedCluster": "demo",
+  "cluster": {
+    "id": "c1",
+    "name": "demo"
+  },
+  "since": "2026-12-29T08:00:00Z",
+  "started": "2026-12-30T08:00:00Z",
+  "finished": "2026-12-30T08:00:02Z",
+  "inventoryComplete": true,
+  "complete": false,
+  "deployments": [
+    {
+      "id": "api",
+      "name": "api",
+      "namespace": "shop",
+      "clusterId": "c1"
+    },
+    {
+      "id": "db",
+      "name": "db",
+      "namespace": "data",
+      "clusterId": "c1"
+    },
+    {
+      "id": "quiet",
+      "name": "quiet",
+      "namespace": "shop",
+      "clusterId": "c1"
+    }
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "entity": {
+          "id": "api",
+          "type": "DEPLOYMENT",
+          "deployment": {
+            "name": "api",
+            "namespace": "shop"
+          }
+        },
+        "outEdges": {
+          "1": {
+            "properties": [
+              {
+                "port": 443,
+                "protocol": "L4_PROTOCOL_TCP"
+              },
+              {
+                "port": 8443,
+                "protocol": "L4_PROTOCOL_TCP"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "entity": {
+          "id": "db",
+          "type": "DEPLOYMENT",
+          "deployment": {
+            "name": "db",
+            "namespace": "data"
+          }
+        },
+        "outEdges": {}
+      }
+    ]
+  },
+  "baselines": {
+    "api": {
+      "deploymentId": "api",
+      "clusterId": "c1",
+      "namespace": "shop",
+      "peers": [
+        {
+          "entity": {
+            "info": {
+              "id": "db",
+              "type": "DEPLOYMENT",
+              "deployment": {
+                "name": "db",
+                "namespace": "data"
+              }
+            }
+          },
+          "properties": [
+            {
+              "port": 443,
+              "protocol": "L4_PROTOCOL_TCP",
+              "ingress": false
+            },
+            {
+              "port": 8443,
+              "protocol": "L4_PROTOCOL_TCP",
+              "ingress": false
+            }
+          ]
+        }
+      ]
+    },
+    "quiet": {
+      "deploymentId": "quiet",
+      "clusterId": "c1",
+      "namespace": "shop",
+      "peers": [
+        {
+          "entity": {
+            "info": {
+              "type": "EXTERNAL_SOURCE",
+              "id": "backup"
+            }
+          },
+          "properties": [
+            {
+              "ingress": false,
+              "port": 443,
+              "protocol": "L4_PROTOCOL_TCP"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "issues": [
+    "baseline unavailable"
+  ]
+}

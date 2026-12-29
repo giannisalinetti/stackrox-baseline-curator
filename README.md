@@ -16,6 +16,20 @@ go build -o stackrox-collector ./cmd/collector
 ./stackrox-collector -help
 ```
 
+## Sprint 2: review a snapshot offline
+
+Try the [offline replay demo](docs/replay.md) with synthetic data. No Central connection or model is required.
+
+```sh
+work=$(mktemp -d)
+go run ./cmd/replay internal/review/testdata/complete.json "$work/review"
+cat "$work/review/analysis.md"
+```
+
+Replay writes a Markdown report, sanitized evidence (`evidence.json`) and a [versioned proposal](docs/proposal.schema.json) (`recommendations.yaml`) to a new directory. It compares observed connections with baseline entries, including peers of quiet deployments. All decisions are deferred until investigation is implemented.
+
+To see how a missing baseline affects the report, use `partial.json` instead of `complete.json` and choose a new output directory. Replay writes the report and exits 1. Missing membership is **unknown**, not evidence that a peer was excluded.
+
 ## Capture a network graph
 
 Set `ROX_CENTRAL_ADDRESS` to the Central HTTPS hostname with optional port. Inject a scoped, read-only RHACS API token as `ROX_READ_TOKEN`. Use `-ca /path/to/ca.pem` if Central uses a private CA.

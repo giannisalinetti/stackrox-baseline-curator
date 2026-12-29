@@ -1,6 +1,6 @@
 # StackRox Baseline Curator — GitOps specification
 
-Status: [Collector prototype](docs/collector.md) implemented; live checks pending. The two production commands below are planned.
+Status: [Collector](docs/collector.md) live checks pending. [Offline replay](docs/replay.md) demonstrated with synthetic snapshots. The two production commands below are planned.
 
 ## 1. Purpose and agreed requirements
 
@@ -126,7 +126,7 @@ Six two-week planning increments, not delivery commitments. Each sprint ends wit
 | Sprint | Deliverable | Exit demonstration |
 | --- | --- | --- |
 | 1 — Central contract (in progress) | Retain Go collector, TLS tests and synthetic fixtures. Confirm installed version, access, filters, retention, initialization and peer semantics. | Compare live scoped reads with known inventory; document gaps. Offline tests already pass, live verification pending (AC 1). |
-| 2 — Evidence and proposal | Normalize inventory, stable IDs and membership. Define YAML schema, sanitized evidence and Markdown renderer. | Replay two snapshots, including a quiet deployment and missing partition (AC 2). |
+| 2 — Evidence and proposal (offline demo passed) | Normalize inventory, stable IDs and membership. Define YAML schema, sanitized evidence and Markdown renderer. | Replay two snapshots, including a quiet deployment and missing partition (AC 2). |
 | 3 — ADK investigation | Integrate a single investigator, scoped tools, local ATT&CK references, provider adapters and Go validation. | Detect a suspicious learned flow, defer uncertainty and handle inference failure (AC 3–4). |
 | 4 — Git publication | Package analyze for manual Jobs and CronJobs. Publish branches and PRs with deduplication and separate credentials. | Retry a scheduled and manual run without losing human edits (AC 5). |
 | 5 — Protected review and preview | Configure branch protections and offline apply validation. Bind proposals and evidence to reviewed revisions. | Demonstrate edits, rejection, stale review invalidation and offline preview without privileged secrets (AC 6–7). |

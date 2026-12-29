@@ -1,6 +1,7 @@
 # Sprint 1 — Central collection
 
 This runbook covers the existing standalone prototype. The [GitOps roadmap](../SPEC.md#10-proposed-mvp-sprints) reuses collection in `curator analyze`. Only the planned post-merge `curator apply` path may submit peer changes. Offline dry-run uses captured proposal evidence and never calls Central.
+Use [offline replay](replay.md) to render a saved snapshot without another Central request. The collector reports `inventoryComplete` independently of graph and baseline reads.
 
 The collector makes GET requests only. It writes one JSON snapshot to stdout, not a finding, approval or upload file. It uses Go 1.26 and the standard library. No model or Kubernetes access is needed.
 

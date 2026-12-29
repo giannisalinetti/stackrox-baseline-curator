@@ -1,0 +1,149 @@
+{
+  "centralVersion": "4.11.0-synthetic",
+  "requestedCluster": "demo",
+  "cluster": {
+    "id": "c1",
+    "name": "demo"
+  },
+  "since": "2026-12-28T08:00:00Z",
+  "started": "2026-12-29T08:00:00Z",
+  "finished": "2026-12-29T08:00:03Z",
+  "inventoryComplete": true,
+  "complete": true,
+  "deployments": [
+    {
+      "id": "api",
+      "name": "api",
+      "namespace": "shop",
+      "clusterId": "c1"
+    },
+    {
+      "id": "db",
+      "name": "db",
+      "namespace": "data",
+      "clusterId": "c1"
+    },
+    {
+      "id": "quiet",
+      "name": "quiet",
+      "namespace": "shop",
+      "clusterId": "c1"
+    }
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "entity": {
+          "id": "api",
+          "type": "DEPLOYMENT",
+          "deployment": {
+            "name": "api",
+            "namespace": "shop"
+          }
+        },
+        "outEdges": {
+          "1": {
+            "properties": [
+              {
+                "port": 443,
+                "protocol": "L4_PROTOCOL_TCP"
+              },
+              {
+                "port": 8443,
+                "protocol": "L4_PROTOCOL_TCP"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "entity": {
+          "id": "db",
+          "type": "DEPLOYMENT",
+          "deployment": {
+            "name": "db",
+            "namespace": "data"
+          }
+        },
+        "outEdges": {}
+      }
+    ]
+  },
+  "baselines": {
+    "api": {
+      "deploymentId": "api",
+      "clusterId": "c1",
+      "namespace": "shop",
+      "peers": [
+        {
+          "entity": {
+            "info": {
+              "id": "db",
+              "type": "DEPLOYMENT",
+              "deployment": {
+                "name": "db",
+                "namespace": "data"
+              }
+            }
+          },
+          "properties": [
+            {
+              "port": 443,
+              "protocol": "L4_PROTOCOL_TCP",
+              "ingress": false
+            },
+            {
+              "port": 8443,
+              "protocol": "L4_PROTOCOL_TCP",
+              "ingress": false
+            }
+          ]
+        }
+      ]
+    },
+    "db": {
+      "deploymentId": "db",
+      "clusterId": "c1",
+      "namespace": "data",
+      "forbiddenPeers": [
+        {
+          "entity": {
+            "info": {
+              "type": "DEPLOYMENT",
+              "id": "api"
+            }
+          },
+          "properties": [
+            {
+              "ingress": true,
+              "port": 443,
+              "protocol": "L4_PROTOCOL_TCP"
+            }
+          ]
+        }
+      ]
+    },
+    "quiet": {
+      "deploymentId": "quiet",
+      "clusterId": "c1",
+      "namespace": "shop",
+      "peers": [
+        {
+          "entity": {
+            "info": {
+              "type": "EXTERNAL_SOURCE",
+              "id": "backup"
+            }
+          },
+          "properties": [
+            {
+              "ingress": false,
+              "port": 443,
+              "protocol": "L4_PROTOCOL_TCP"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

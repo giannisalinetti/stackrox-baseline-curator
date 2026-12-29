@@ -30,18 +30,19 @@ type Deployment struct {
 	Namespace string `json:"namespace"`
 }
 type Report struct {
-	Version     string                     `json:"centralVersion"`
-	Requested   string                     `json:"requestedCluster"`
-	Cluster     Cluster                    `json:"cluster"`
-	Namespace   string                     `json:"namespace,omitempty"`
-	Since       time.Time                  `json:"since"`
-	Started     time.Time                  `json:"started"`
-	Finished    time.Time                  `json:"finished"`
-	Graph       json.RawMessage            `json:"graph"`
-	Deployments []Deployment               `json:"deployments"`
-	Baselines   map[string]json.RawMessage `json:"baselines"`
-	Complete    bool                       `json:"complete"`
-	Issues      []string                   `json:"issues,omitempty"`
+	Version           string                     `json:"centralVersion"`
+	Requested         string                     `json:"requestedCluster"`
+	Cluster           Cluster                    `json:"cluster"`
+	Namespace         string                     `json:"namespace,omitempty"`
+	Since             time.Time                  `json:"since"`
+	Started           time.Time                  `json:"started"`
+	Finished          time.Time                  `json:"finished"`
+	Graph             json.RawMessage            `json:"graph"`
+	Deployments       []Deployment               `json:"deployments"`
+	Baselines         map[string]json.RawMessage `json:"baselines"`
+	InventoryComplete bool                       `json:"inventoryComplete"`
+	Complete          bool                       `json:"complete"`
+	Issues            []string                   `json:"issues,omitempty"`
 }
 
 type client struct {
@@ -113,6 +114,8 @@ func Collect(ctx context.Context, tr http.RoundTripper, base, token string, o Op
 	}
 	if err := c.inventory(ctx, &r); err != nil {
 		r.Issues = append(r.Issues, err.Error())
+	} else {
+		r.InventoryComplete = true
 	}
 	var graph json.RawMessage
 	if err := c.get(ctx, "networkgraph/cluster/"+r.Cluster.ID, q, &graph); err != nil {

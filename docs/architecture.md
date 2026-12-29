@@ -64,7 +64,7 @@ In a private repository separate from the application source, publish a branch s
 
 - `analysis.md`: scope, capture time, coverage, suspicious and uncertain findings, relevant counterevidence and proposed effects.
 - `evidence.json`: minimal sanitized observations linked by ID, including original membership and any reverse effects. Never commit raw snapshots or tokens.
-- `recommendations.yaml`: versioned, machine-readable decisions. This example illustrates a future reviewed decision, not a native API payload or CRD:
+- `recommendations.yaml`: versioned, machine-readable decisions. See the [proposal schema](proposal.schema.json) and [offline replay](replay.md). This example illustrates a future reviewed decision, not a native API payload or CRD:
 
 ```yaml
 apiVersion: curator.stackrox.io/v1alpha1
