@@ -4,7 +4,7 @@ StackRox Baseline Curator helps operations and security teams review traffic lea
 
 The planned workflow is to reassess the network graph and native baselines on each run, publish evidence and recommendations for Git review, and apply only changes approved by a human through a protected merge.
 
-**Sprint 1 delivers the Go collector.** It captures deployment inventory, graph observations and optional native baselines as JSON. It does not classify traffic, publish to Git or submit baseline changes. Tests use synthetic data; validation against a live Central instance is pending.
+**Sprint 1 delivers the Go collector.** It captures deployment inventory, graph observations and optional native baselines as JSON. It does not classify traffic, publish to Git or submit baseline changes. Live collection and offline replay were verified against RHACS 5.0.2. See the [validation results and limits](docs/collector.md#live-validation--rhacs-502).
 
 ## Build and test
 

@@ -9,12 +9,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/giannisalinetti/stackrox-baseline-curator/internal/central"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/giannisalinetti/stackrox-baseline-curator/internal/central"
 )
 
 func main() {
@@ -25,7 +26,7 @@ func main() {
 }
 func run() error {
 	var opt central.Options
-	var since, until, ca string
+	var since, until, ca, serverName string
 	var lookback time.Duration
 	flag.StringVar(&opt.Cluster, "cluster", "", "exact cluster name or ID (required)")
 	flag.StringVar(&opt.Namespace, "namespace", "", "optional namespace")
@@ -33,6 +34,7 @@ func run() error {
 	flag.StringVar(&until, "until", "", "historical end (unsupported by Central graph)")
 	flag.DurationVar(&lookback, "lookback", 0, "positive duration; default 24h")
 	flag.StringVar(&ca, "ca", "", "additional trusted PEM CA bundle")
+	flag.StringVar(&serverName, "tls-server-name", "", "expected Central certificate DNS name for a local port-forward")
 	flag.BoolVar(&opt.Baselines, "allow-baseline-initialization", false, "fetch native baselines; Central may initialize missing ones")
 	flag.Parse()
 	if flag.NArg() != 0 || until != "" {
@@ -70,20 +72,9 @@ func run() error {
 	if token == "" {
 		return errors.New("ROX_READ_TOKEN is required")
 	}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	if ca != "" {
-		pem, err := os.ReadFile(ca)
-		if err != nil {
-			return err
-		}
-		pool, err := x509.SystemCertPool()
-		if err != nil {
-			return err
-		}
-		if !pool.AppendCertsFromPEM(pem) {
-			return errors.New("invalid CA bundle")
-		}
-		tr.TLSClientConfig = &tls.Config{RootCAs: pool}
+	tr, err := centralTransport(u.Hostname(), ca, serverName)
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
@@ -98,4 +89,30 @@ func run() error {
 		return errors.New("partial snapshot: see issues in JSON")
 	}
 	return nil
+}
+
+func centralTransport(host, ca, serverName string) (*http.Transport, error) {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if serverName != "" {
+		if host != "127.0.0.1" && host != "::1" && host != "localhost" {
+			return nil, errors.New("-tls-server-name requires a loopback Central address")
+		}
+		tr.Proxy = nil
+	}
+	tr.TLSClientConfig = &tls.Config{ServerName: serverName}
+	if ca != "" {
+		pem, err := os.ReadFile(ca)
+		if err != nil {
+			return nil, err
+		}
+		pool, err := x509.SystemCertPool()
+		if err != nil {
+			return nil, err
+		}
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, errors.New("invalid CA bundle")
+		}
+		tr.TLSClientConfig.RootCAs = pool
+	}
+	return tr, nil
 }

@@ -23,7 +23,7 @@ func fixture(t *testing.T, name string) string {
 func TestInventoryPagination(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if q.Get("query") != "Cluster ID:c1+Namespace:shop" || q.Get("pagination.limit") != "100" {
+		if q.Get("query") != `Cluster ID:c1+Namespace:"shop"` || q.Get("pagination.limit") != "100" {
 			t.Error("wrong scope or limit")
 		}
 		switch q.Get("pagination.offset") {
@@ -75,7 +75,7 @@ func TestCollect(t *testing.T) {
 				case "/v1/networkgraph/cluster/c1":
 					filter := ""
 					if tc.namespace != "" {
-						filter = "Namespace:" + tc.namespace
+						filter = fmt.Sprintf("Namespace:%q", tc.namespace)
 					}
 					if q.Get("query") != filter || q.Get("since") != "2025-01-01T00:00:00Z" || q.Get("includePorts") != "true" {
 						t.Errorf("graph query %v", q)

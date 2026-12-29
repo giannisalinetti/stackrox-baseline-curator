@@ -110,7 +110,7 @@ func Collect(ctx context.Context, tr http.RoundTripper, base, token string, o Op
 	}
 	q := url.Values{"since": {r.Since.Format(time.RFC3339Nano)}, "includePorts": {"true"}}
 	if o.Namespace != "" {
-		q.Set("query", "Namespace:"+o.Namespace)
+		q.Set("query", "Namespace:"+strconv.Quote(o.Namespace))
 	}
 	if err := c.inventory(ctx, &r); err != nil {
 		r.Issues = append(r.Issues, err.Error())
@@ -160,7 +160,7 @@ func Collect(ctx context.Context, tr http.RoundTripper, base, token string, o Op
 func (c client) inventory(ctx context.Context, r *Report) error {
 	filter := "Cluster ID:" + r.Cluster.ID
 	if r.Namespace != "" {
-		filter += "+Namespace:" + r.Namespace
+		filter += "+Namespace:" + strconv.Quote(r.Namespace)
 	}
 	seen := map[string]bool{}
 	for offset := 0; ; {

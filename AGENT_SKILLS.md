@@ -18,7 +18,7 @@ Use the user-supplied RHACS 4.11 references when implementing these capabilities
 - [Network Graph Service](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/api_reference/network-graph-service): collection request parameters, graph responses, and available supporting reads. Applies to `collect-network-evidence` and `investigate-network-traffic`.
 - [Network Baseline Service](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/api_reference/network-baseline-service): native baseline retrieval and baseline-change request contracts. Applies to collection, proposal comparison, compilation, and application validation.
 
-See the [Sprint 1 API mapping](docs/collector.md) for upstream StackRox 4.11.0 source verification. Installed Central compatibility is pending. A baseline GET may initialize missing state; only deployment configuration may opt into this, never the agent. Otherwise mark coverage incomplete. Account for reverse-peer effects before proposing changes.
+See the [Sprint 1 API mapping](docs/collector.md) for upstream StackRox 4.11.0 source verification. Live reads were validated on RHACS 5.0.2; see the runbook for limitations. A baseline GET may initialize missing state; only deployment configuration may opt into this, never the agent. Otherwise mark coverage incomplete. Account for reverse-peer effects before proposing changes.
 
 Before implementation, record the operation, HTTP method/path, required permissions, request/response types, filtering semantics, and failure behavior for each selected API call. Expose only verified read-only operations to the investigator; documenting a mutation contract does not give the investigator permission to invoke it.
 
@@ -35,7 +35,7 @@ Collection example for a cluster's observed network graph, filtered to namespace
 ```bash
 curl -sSG -H "Authorization: Bearer $ROX_READ_TOKEN" \
   "https://$ROX_CENTRAL_ADDRESS/v1/networkgraph/cluster/$CLUSTER_ID" \
-  --data-urlencode 'query=Namespace:test-ns' \
+  --data-urlencode 'query=Namespace:"test-ns"' \
   --data-urlencode "since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)" \
   --data-urlencode 'includePorts=true' > graph.json
 ```
@@ -44,7 +44,7 @@ This example establishes the starting collection request, not a verified respons
 
 Implementation requirements:
 
-- Use Go's HTTP client, not shell execution. Send a GET request to `/v1/networkgraph/cluster/{cluster_id}`, with a bearer credential and URL-encoded `since` and `includePorts=true` query parameters. For namespace-scoped collection, the example uses `query=Namespace:test-ns`; substitute the selected namespace and omit that filter for cluster-wide collection.
+- Use Go's HTTP client, not shell execution. Send a GET request to `/v1/networkgraph/cluster/{cluster_id}`, with a bearer credential and URL-encoded `since` and `includePorts=true` query parameters. For namespace-scoped collection, the example uses `query=Namespace:"test-ns"`; substitute the selected namespace and omit that filter for cluster-wide collection.
 - Resolve the interval once per run and serialize `since` as a UTC RFC 3339 timestamp. Record the request scope, collection timestamps, and effective coverage without recording the token.
 - Validate HTTP status and JSON/schema before accepting a response as evidence. Authentication failures, server errors, and malformed responses must not become empty successful graphs.
 - Verify namespace query semantics and whether filtering preserves boundary-crossing peers against the Network Graph Service reference and representative responses. The example does not specify an interval end bound; do not assume `since` alone provides an arbitrary historical start/end window.
