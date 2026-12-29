@@ -8,7 +8,7 @@ The planned workflow is to reassess the network graph and native baselines on ea
 
 ## Build and test
 
-Use Go 1.26 or later. Tests run against a local TLS server and require no Central credentials, Kubernetes cluster or model API.
+Use Go 1.26.11 or later. Tests run against a local TLS server and require no Central credentials, Kubernetes cluster or model API.
 
 ```sh
 go test ./...
@@ -29,6 +29,10 @@ cat "$work/review/analysis.md"
 Replay writes a Markdown report, sanitized evidence (`evidence.json`) and a [versioned proposal](docs/proposal.schema.json) (`recommendations.yaml`) to a new directory. It compares observed connections with baseline entries, including peers of quiet deployments. All decisions are deferred until investigation is implemented.
 
 To see how a missing baseline affects the report, use `partial.json` instead of `complete.json` and choose a new output directory. Replay writes the report and exits 1. Missing membership is **unknown**, not evidence that a peer was excluded.
+
+## Sprint 3: investigate a snapshot
+
+[Run the ADK investigator](docs/investigation.md) to review observed forbidden peers and opposing baseline entries. The Go validator checks model claims against the snapshot. Findings are advisory; all baseline actions still defer. Automated tests use simulated responses. A live Claude Opus 5.6 run on the synthetic snapshot flagged both sides of one mismatch and deferred all five decisions.
 
 ## Capture a network graph
 

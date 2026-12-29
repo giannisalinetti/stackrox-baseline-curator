@@ -57,7 +57,7 @@ func (p Proposal) YAML() ([]byte, error) {
 
 var unsafe = regexp.MustCompile("[^a-zA-Z0-9._:/-]")
 
-func label(s string) string {
+func Label(s string) string {
 	if s == "" {
 		return "(unresolved)"
 	}
@@ -65,17 +65,25 @@ func label(s string) string {
 }
 
 func (e Evidence) Markdown() []byte {
+	return e.RenderInventory("", "Unassessed connections")
+}
+
+func (e Evidence) RenderInventory(summary, heading string) []byte {
 	var b strings.Builder
 	ns := e.Metadata.Namespace
 	if ns == "" {
 		ns = "all namespaces"
 	} else {
-		ns = label(ns)
+		ns = Label(ns)
 	}
 	fmt.Fprintf(&b, "# Network baseline review — %s\n\nCluster %s · %s · since %s · captured %s\n\n",
-		e.Metadata.RunID, label(e.Metadata.ClusterID), ns, e.Since.Format(time.RFC3339Nano), e.Metadata.CapturedAt.Format(time.RFC3339Nano))
+		e.Metadata.RunID, Label(e.Metadata.ClusterID), ns, e.Since.Format(time.RFC3339Nano), e.Metadata.CapturedAt.Format(time.RFC3339Nano))
 	fmt.Fprintf(&b, "Collection complete: **%t** · inventory complete: %t · graph available: %t · collector issues: %d\n\n", e.Complete, e.InventoryComplete, e.GraphAvailable, e.IssueCount)
-	fmt.Fprintf(&b, "**Uncertain — investigation not run.** %d unassessed deployment-relative connections. All deferred: existing entries remain unchanged and no new peers are added. Check missing reads and confirm workload purpose before deciding. Baseline membership is not proof of legitimacy.\n\n", len(e.Flows))
+	if summary != "" {
+		b.WriteString(summary)
+	} else {
+		fmt.Fprintf(&b, "**Uncertain — investigation not run.** %d unassessed deployment-relative connections. All deferred: existing entries remain unchanged and no new peers are added. Check missing reads and confirm workload purpose before deciding. Baseline membership is not proof of legitimacy.\n\n", len(e.Flows))
+	}
 	b.WriteString("## Coverage\n\n| Namespace | Deployment | Baseline | Observed connections |\n|---|---|---|---|\n")
 	counts := map[string]int{}
 	for _, f := range e.Flows {
@@ -92,15 +100,15 @@ func (e Evidence) Markdown() []byte {
 		if e.GraphAvailable {
 			count = fmt.Sprint(counts[d.ID])
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", label(d.Namespace), label(d.ID), status, count)
+		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", Label(d.Namespace), Label(d.ID), status, count)
 	}
-	b.WriteString("\n## Unassessed connections\n\nEvidence IDs refer to evidence.json. Reverse IDs link captured counterparts only, not verified write effects.\n\n| Owner | Direction | Peer type / ID | Destination | Graph | Membership | Action | Evidence | Reverse |\n|---|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("\n## " + heading + "\n\nEvidence IDs refer to evidence.json. Reverse IDs link captured counterparts only, not verified write effects.\n\n| Owner | Direction | Peer type / ID | Destination | Graph | Membership | Action | Evidence | Reverse |\n|---|---|---|---|---|---|---|---|---|\n")
 	for _, f := range e.Flows {
 		direction := "egress"
 		if f.Ingress {
 			direction = "ingress"
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s / %s | %s:%d | %s | %s | defer | %s | %s |\n", label(f.DeploymentID), direction, label(f.Peer.Type), label(f.Peer.ID), label(f.Protocol), f.Port, f.Observation, f.Membership, f.ID, f.ReverseID)
+		fmt.Fprintf(&b, "| %s | %s | %s / %s | %s:%d | %s | %s | defer | %s | %s |\n", Label(f.DeploymentID), direction, Label(f.Peer.Type), Label(f.Peer.ID), Label(f.Protocol), f.Port, f.Observation, f.Membership, f.ID, f.ReverseID)
 	}
 	return []byte(b.String())
 }
