@@ -1,6 +1,6 @@
 # Sprint 1 — Central collection
 
-This runbook covers the existing standalone prototype. The [GitOps roadmap](../SPEC.md#10-proposed-mvp-sprints) reuses collection in `curator analyze`. Only the planned post-merge `curator apply` path may submit peer changes. Offline dry-run uses captured proposal evidence and never calls Central.
+This runbook covers the existing standalone prototype. The [GitOps roadmap](../SPEC.md#10-proposed-mvp-sprints) reuses collection in `curator analyze`. Only the planned `curator reconcile` path may submit peer changes. Offline dry-run uses captured proposal evidence and never calls Central.
 Use [offline replay](replay.md) to render a saved snapshot without another Central request. The collector reports `inventoryComplete` independently of graph and baseline reads.
 
 The collector makes GET requests only. It writes one JSON snapshot to stdout, not a finding, approval or upload file. It uses Go 1.26 and the standard library. No model or Kubernetes access is needed.
@@ -48,7 +48,7 @@ Requests have a 45-second timeout, 128 MiB response limit and ten-minute overall
 
 ## Change granularity — documentation only
 
-The [peer status API](https://github.com/stackrox/stackrox/blob/4.11.0/proto/api/v1/network_baseline_service.proto) defines PATCH /v1/networkbaseline/{deployment_id}/peers with peer entity, destination port, protocol, ingress relative to the owning deployment and BASELINE or ANOMALOUS status. This is not a full graph upload. The [manager](https://github.com/stackrox/stackrox/blob/4.11.0/central/networkbaseline/manager/manager_impl.go) can mirror the change into the other deployment's baseline, maintain forbidden peers and aggregate discovered external peers. The planned apply command must account for both endpoints and reject effects outside approved scope, even when only one deployment appears in the path.
+The [peer status API](https://github.com/stackrox/stackrox/blob/4.11.0/proto/api/v1/network_baseline_service.proto) defines PATCH /v1/networkbaseline/{deployment_id}/peers with peer entity, destination port, protocol, ingress relative to the owning deployment and BASELINE or ANOMALOUS status. This is not a full graph upload. The [manager](https://github.com/stackrox/stackrox/blob/4.11.0/central/networkbaseline/manager/manager_impl.go) can mirror the change into the other deployment's baseline, maintain forbidden peers and aggregate discovered external peers. The planned reconciler must account for both endpoints and reject effects outside approved scope, even when only one deployment appears in the path.
 
 ## Live validation — RHACS 5.0.2
 

@@ -9,3 +9,4 @@ data:
   CURATOR_INFERENCE_URL: https://inference.models.svc:8443/v1
   CURATOR_MODEL: replace-with-served-model
   REVIEW_REPOSITORY: replace-owner/private-baseline-reviews
+  REVIEW_BRANCH: main

@@ -11,8 +11,10 @@ import (
 type Decision struct {
 	ID string `json:"id"`
 	Target
-	Action       string   `json:"action"`
-	EvidenceRefs []string `json:"evidenceRefs"`
+	Action             string   `json:"action"`
+	EvidenceRefs       []string `json:"evidenceRefs"`
+	Rationale          string   `json:"rationale,omitempty"`
+	SupportingEvidence string   `json:"supportingEvidence,omitempty"`
 }
 type Spec struct {
 	Recommendations []Decision `json:"recommendations"`
@@ -28,7 +30,7 @@ type Proposal struct {
 func (e Evidence) Draft() Proposal {
 	p := Proposal{Version, "BaselineProposal", e.Metadata, Spec{[]Decision{}}}
 	for _, f := range e.Flows {
-		p.Spec.Recommendations = append(p.Spec.Recommendations, Decision{"decision-" + strings.TrimPrefix(f.ID, "flow-"), f.Target, "defer", []string{f.ID}})
+		p.Spec.Recommendations = append(p.Spec.Recommendations, Decision{"decision-" + strings.TrimPrefix(f.ID, "flow-"), f.Target, "defer", []string{f.ID}, "", ""})
 	}
 	return p
 }
@@ -69,6 +71,9 @@ func (e Evidence) Markdown() []byte {
 }
 
 func (e Evidence) RenderInventory(summary, heading string) []byte {
+	return e.RenderDecisions(summary, heading, e.Draft())
+}
+func (e Evidence) RenderDecisions(summary, heading string, p Proposal) []byte {
 	var b strings.Builder
 	ns := e.Metadata.Namespace
 	if ns == "" {
@@ -103,12 +108,12 @@ func (e Evidence) RenderInventory(summary, heading string) []byte {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", Label(d.Namespace), Label(d.ID), status, count)
 	}
 	b.WriteString("\n## " + heading + "\n\nEvidence IDs refer to evidence.json. Reverse IDs link captured counterparts only, not verified write effects.\n\n| Owner | Direction | Peer type / ID | Destination | Graph | Membership | Action | Evidence | Reverse |\n|---|---|---|---|---|---|---|---|---|\n")
-	for _, f := range e.Flows {
+	for i, f := range e.Flows {
 		direction := "egress"
 		if f.Ingress {
 			direction = "ingress"
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s / %s | %s:%d | %s | %s | defer | %s | %s |\n", Label(f.DeploymentID), direction, Label(f.Peer.Type), Label(f.Peer.ID), Label(f.Protocol), f.Port, f.Observation, f.Membership, f.ID, f.ReverseID)
+		fmt.Fprintf(&b, "| %s | %s | %s / %s | %s:%d | %s | %s | %s | %s | %s |\n", Label(f.DeploymentID), direction, Label(f.Peer.Type), Label(f.Peer.ID), Label(f.Protocol), f.Port, f.Observation, f.Membership, p.Spec.Recommendations[i].Action, f.ID, f.ReverseID)
 	}
 	return []byte(b.String())
 }

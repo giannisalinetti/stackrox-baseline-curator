@@ -5,6 +5,7 @@ go 1.26.11
 require (
 	google.golang.org/adk v1.12.0
 	google.golang.org/genai v1.57.0
+	gopkg.in/yaml.v3 v3.0.1
 )
 
 require (

@@ -9,9 +9,11 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/giannisalinetti/stackrox-baseline-curator/internal/central"
+	"github.com/giannisalinetti/stackrox-baseline-curator/internal/desired"
 	"github.com/giannisalinetti/stackrox-baseline-curator/internal/investigate"
 	"github.com/giannisalinetti/stackrox-baseline-curator/internal/publish"
 	"github.com/giannisalinetti/stackrox-baseline-curator/internal/review"
@@ -27,8 +29,22 @@ func main() {
 	}
 }
 func run(args []string, stdout io.Writer) error {
+	if len(args) > 0 && args[0] == "reconcile" {
+		fs := flag.NewFlagSet("reconcile", flag.ContinueOnError)
+		once := fs.Bool("once", false, "one offline cycle")
+		dry := fs.Bool("dry-run", false, "preview only; no Central or Git connections")
+		root := fs.String("root", ".", "review checkout")
+		base := fs.String("base", "", "protected base checkout for ownership diff")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if !*once || !*dry || *root == "" || fs.NArg() != 0 {
+			return errors.New("only reconcile --once --dry-run [--root DIR] [--base DIR] is supported")
+		}
+		return desired.Preview(*root, *base, stdout)
+	}
 	if len(args) == 0 || args[0] != "analyze" {
-		return errors.New("usage: curator analyze (-snapshot FILE | -cluster NAME_OR_ID) -out NEW_DIRECTORY")
+		return errors.New("usage: curator analyze (-snapshot FILE | -cluster NAME_OR_ID) -out NEW_DIRECTORY | curator reconcile --once --dry-run")
 	}
 	fs := flag.NewFlagSet("analyze", flag.ContinueOnError)
 	quiet := fs.Bool("quiet", false, "show warnings and errors only")
@@ -40,6 +56,7 @@ func run(args []string, stdout io.Writer) error {
 	centralCA := fs.String("central-ca", "", "Central CA bundle (PEM)")
 	serverName := fs.String("tls-server-name", "", "Central certificate name for local port-forward")
 	baselines := fs.Bool("allow-baseline-initialization", false, "read native baselines; Central may initialize missing entries")
+	branch := fs.String("branch", "main", "protected GitHub review branch")
 	repo := fs.String("publish", "", "private GitHub review repository (owner/name)")
 	out := fs.String("out", "", "new private report directory")
 	limit := fs.Int("max-calls", 100, "maximum model calls per capture")
@@ -71,7 +88,7 @@ func run(args []string, stdout io.Writer) error {
 	var publisher *publish.GitHub
 	if *repo != "" {
 		var err error
-		publisher, err = publish.New(*repo, os.Getenv("CURATOR_GITHUB_TOKEN"))
+		publisher, err = publish.NewBranch(*repo, os.Getenv("CURATOR_GITHUB_TOKEN"), *branch)
 		if err != nil {
 			return err
 		}
@@ -133,15 +150,43 @@ func run(args []string, stdout io.Writer) error {
 		return err
 	}
 	log.Info("Writing review", "directory", *out)
-	bundle, renderErr := e.Render(report.Markdown(e), report)
-	if renderErr != nil {
-		return renderErr
+	capture := desired.Capture{Evidence: e, Investigation: &report}
+	proposal, planErr := capture.Draft()
+	if planErr != nil {
+		return planErr
+	}
+	plan, planErr := capture.Plan(proposal)
+	if planErr != nil {
+		return planErr
+	}
+	bundle, planErr := e.RenderProposal(report.ReviewMarkdown(e, proposal), report, proposal)
+	if planErr != nil {
+		return planErr
+	}
+	proposed := 0
+	for _, d := range proposal.Spec.Recommendations {
+		if d.Action == "exclude" {
+			proposed++
+		}
 	}
 	if writeErr := bundle.Write(*out); writeErr != nil {
 		return writeErr
 	}
+	for path, m := range plan {
+		data, writeErr := m.YAML()
+		if writeErr != nil {
+			return writeErr
+		}
+		dest := filepath.Join(*out, path)
+		if writeErr = os.MkdirAll(filepath.Dir(dest), 0700); writeErr != nil {
+			return writeErr
+		}
+		if writeErr = os.WriteFile(dest, data, 0600); writeErr != nil {
+			return writeErr
+		}
+	}
 	suspicious, unassessed := report.Counts()
-	log.Info("Review written", "directory", *out, "calls", report.Calls, "suspicious", suspicious, "uncertain", len(report.Findings)-suspicious-unassessed, "unassessed", unassessed, "deferred", len(report.Findings), "investigation_complete", report.Complete, "elapsed", time.Since(started).Round(time.Millisecond))
+	log.Info("Review written", "directory", *out, "calls", report.Calls, "suspicious", suspicious, "uncertain", len(report.Findings)-suspicious-unassessed, "unassessed", unassessed, "proposed_exclusions", proposed, "deferred", len(report.Findings)-proposed, "investigation_complete", report.Complete, "elapsed", time.Since(started).Round(time.Millisecond))
 	if publisher != nil {
 		jobUID := ""
 		if *cluster != "" {
@@ -150,7 +195,7 @@ func run(args []string, stdout io.Writer) error {
 		pubCtx, stop := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer stop()
 		log.Info("Publishing private review")
-		n, pubErr := publisher.Publish(pubCtx, e.Metadata, bundle, jobUID)
+		n, pubErr := publisher.PublishPlan(pubCtx, e.Metadata, bundle, jobUID, plan)
 		if pubErr != nil {
 			return fmt.Errorf("review publication: %w", pubErr)
 		}

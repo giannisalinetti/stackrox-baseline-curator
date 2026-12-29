@@ -13,7 +13,7 @@ import (
 	"github.com/giannisalinetti/stackrox-baseline-curator/internal/central"
 )
 
-const Version = "curator.stackrox.io/v1alpha1"
+const Version = "baselinecurator.io/v1alpha1"
 
 type Metadata struct {
 	RunID      string    `json:"runId"`
@@ -243,4 +243,11 @@ func Build(r central.Report) (Evidence, error) {
 	slices.SortFunc(e.Flows, func(a, b *Flow) int { return strings.Compare(a.ID, b.ID) })
 	e.Metadata.RunID = "run-" + digest(e)
 	return e, nil
+}
+
+// ValidRunID checks snapshot consistency, not authorship or approval.
+func (e Evidence) ValidRunID() bool {
+	id := e.Metadata.RunID
+	e.Metadata.RunID = ""
+	return id == "run-"+digest(e)
 }

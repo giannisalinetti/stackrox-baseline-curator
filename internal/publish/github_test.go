@@ -8,11 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/giannisalinetti/stackrox-baseline-curator/internal/desired"
 	"github.com/giannisalinetti/stackrox-baseline-curator/internal/review"
 )
 
 // Emulate GitHub without allowing a test to reach the network.
 type api struct {
+	base                                              string
+	manifest                                          string
 	t                                                 *testing.T
 	public, unprotected, loseResponse, edited, closed bool
 	branch                                            string
@@ -43,21 +46,25 @@ func (a *api) RoundTrip(req *http.Request) (*http.Response, error) {
 	var result any
 	repo := map[string]any{"full_name": "team/private", "visibility": "private", "private": !a.public}
 	branch := a.branch
+	base := a.base
+	if base == "" {
+		base = "main"
+	}
 	pr := func() any {
 		state := "open"
 		if a.closed {
 			state = "closed"
 		}
-		return map[string]any{"number": 7, "state": state, "head": map[string]any{"ref": branch, "repo": repo}, "base": map[string]any{"ref": "main", "repo": repo}}
+		return map[string]any{"number": 7, "state": state, "head": map[string]any{"ref": branch, "repo": repo}, "base": map[string]any{"ref": base, "repo": repo}}
 	}
 	switch req.Method + " " + path {
 	case "GET ":
 		result = repo
-	case "GET /branches/main":
+	case "GET /branches/" + base:
 		result = map[string]any{"protected": !a.unprotected, "commit": object{baseSHA}}
 	case "GET /pulls":
 		q := req.URL.Query()
-		if q.Get("head") != "team:"+branch || q.Get("base") != "main" || q.Get("state") != "all" {
+		if q.Get("head") != "team:"+branch || q.Get("base") != base || q.Get("state") != "all" {
 			t.Fatal(q)
 		}
 		result = []any{}
@@ -79,18 +86,31 @@ func (a *api) RoundTrip(req *http.Request) (*http.Response, error) {
 			tree = treeSHA
 		}
 		result = map[string]any{"tree": object{tree}, "parents": []object{{baseSHA}}}
+	case "GET /git/trees/" + treeSHA:
+		result = map[string]any{"tree": []any{}}
 	case "POST /git/trees":
 		a.trees++
 		if got["base_tree"] != treeSHA {
 			t.Fatal("not based on main")
 		}
 		files := got["tree"].([]any)
-		if len(files) != 3 {
+		if a.manifest != "" {
+			if len(files) != 4 {
+				t.Fatal(files)
+			}
+			file := files[3].(map[string]any)
+			if file["path"] != a.manifest {
+				t.Fatal(file)
+			}
+			if _, err := desired.Parse(a.manifest, []byte(file["content"].(string))); err != nil {
+				t.Fatal(err)
+			}
+		} else if len(files) != 3 {
 			t.Fatal(files)
 		}
 		for i, name := range []string{"analysis.md", "evidence.json", "recommendations.yaml"} {
 			file := files[i].(map[string]any)
-			if file["path"] != "clusters/c1/shop/run-1/"+name || file["content"] != name || file["mode"] != "100644" {
+			if file["path"] != "reports/c1/shop/run-1/"+name || file["content"] != name || file["mode"] != "100644" {
 				t.Fatal(file)
 			}
 		}
@@ -110,7 +130,7 @@ func (a *api) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		result = ref{"refs/heads/" + branch, object{reviewSHA}}
 	case "POST /pulls":
-		if got["base"] != "main" || got["head"] != branch || a.refs != 1 {
+		if got["base"] != base || got["head"] != branch || a.refs != 1 {
 			t.Fatal(got)
 		}
 		a.pr++
@@ -176,5 +196,29 @@ func TestPublication(t *testing.T) {
 				t.Fatal("retry changed review", n, err)
 			}
 		})
+	}
+}
+
+func TestPublishManifestOnProtectedBranch(t *testing.T) {
+	for _, name := range []string{"", "../main", "curator/test", "a?b", "foo//bar"} {
+		if _, err := NewBranch("team/private", "test", name); err == nil {
+			t.Fatal(name)
+		}
+	}
+	g, err := NewBranch("team/private", "test", "protected/reviews")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := desired.Manifest{APIVersion: review.Version, Kind: "NetworkBaseline", Metadata: desired.Metadata{Name: "api", Namespace: "shop"}, Spec: desired.Spec{ClusterID: "c1", DeploymentID: "api", Peers: []desired.Peer{{Peer: review.Peer{ID: "db", Type: "DEPLOYMENT"}, Protocol: "L4_PROTOCOL_TCP", Port: 443, State: "untrusted", DecisionID: "decision-1", RunID: "run-1"}}}}
+	a := &api{t: t, base: "protected/reviews", branch: "curator/c1/shop/run-1", manifest: m.Path()}
+	g.client.Transport = a
+	b := review.Bundle{Analysis: []byte("analysis.md"), Evidence: []byte("evidence.json"), Proposal: []byte("recommendations.yaml")}
+	for range 2 {
+		if _, err := g.PublishPlan(t.Context(), review.Metadata{ClusterID: "c1", Namespace: "shop", RunID: "run-1"}, b, "", map[string]desired.Manifest{m.Path(): m}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a.trees != 1 || a.pr != 1 {
+		t.Fatal("duplicate review")
 	}
 }

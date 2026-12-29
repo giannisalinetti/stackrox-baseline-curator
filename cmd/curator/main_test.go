@@ -64,6 +64,10 @@ func TestAnalyze(t *testing.T) {
 			return
 		}
 		reply := map[string]string{"connectionId": c.Flow.ID, "reverseId": c.Flow.ReverseID, "confidence": "medium", "followUp": "timing", "assessment": "insufficient_evidence", "signal": "insufficient_context"}
+		if c.Flow.Membership == "forbidden" && c.Flow.Observation == "observed" {
+			reply["assessment"] = "suspicious"
+			reply["signal"] = "forbidden_observation"
+		}
 		if c.Flow.Membership == "baseline" && c.Reverse != nil && c.Reverse.Membership == "forbidden" {
 			reply["assessment"] = "suspicious"
 			reply["signal"] = "opposed_baselines"
@@ -106,13 +110,20 @@ func TestAnalyze(t *testing.T) {
 		}
 		err := run(args, &logs)
 		got := logs.String()
+		var preview strings.Builder
+		if err := run([]string{"reconcile", "--once", "--dry-run", "--root", out, "--base", t.TempDir()}, &preview); err != nil {
+			t.Fatal(err)
+		}
+		if (limit == "5") != (strings.Count(preview.String(), "desired=untrusted") == 2) {
+			t.Fatal(preview.String())
+		}
 		for _, private := range []string{"test-secret", server.URL, "insufficient_context", "connectionId", "L4_PROTOCOL_TCP"} {
 			if strings.Contains(got, private) {
 				t.Fatal("sensitive content in logs")
 			}
 		}
 		if limit == "5" {
-			for _, want := range []string{"provider=openshift-ai", "model=mock", "ADK investigator started", "Baseline mismatch", "input_tokens=321", "output_tokens=42", "assessment=suspicious", "Review written", "deferred=5"} {
+			for _, want := range []string{"provider=openshift-ai", "model=mock", "ADK investigator started", "Baseline mismatch", "input_tokens=321", "output_tokens=42", "assessment=suspicious", "Review written", "deferred=3", "proposed_exclusions=2"} {
 				if !strings.Contains(got, want) {
 					t.Fatalf("missing %s: %s", want, got)
 				}
@@ -133,7 +144,7 @@ func TestAnalyze(t *testing.T) {
 				t.Fatal(name, err)
 			}
 			if name == "analysis.md" {
-				want := "1 suspicious"
+				want := "2 suspicious"
 				if limit == "1" {
 					want = "4 unassessed"
 				}
@@ -144,7 +155,11 @@ func TestAnalyze(t *testing.T) {
 					t.Fatal(string(data))
 				}
 			}
-			if name == "recommendations.yaml" && strings.Count(string(data), `"action":"defer"`) != 5 {
+			wantDeferred := 5
+			if limit == "5" {
+				wantDeferred = 3
+			}
+			if name == "recommendations.yaml" && strings.Count(string(data), `"action":"defer"`) != wantDeferred {
 				t.Fatal("unexpected action")
 			}
 		}
@@ -166,6 +181,15 @@ func TestRejectAmbiguousInput(t *testing.T) {
 		err := run(append([]string{"analyze", "-out", filepath.Join(t.TempDir(), "review")}, tc.args...), &logs)
 		if err == nil || !strings.Contains(err.Error(), tc.want) || logs.Len() != 0 {
 			t.Fatalf("%v: %v", tc.args, err)
+		}
+	}
+}
+
+func TestRejectLiveReconcile(t *testing.T) {
+	for _, args := range [][]string{{"reconcile"}, {"reconcile", "--once"}, {"reconcile", "--dry-run"}} {
+		var output strings.Builder
+		if err := run(args, &output); err == nil || !strings.Contains(err.Error(), "only reconcile") {
+			t.Fatal(args, err)
 		}
 	}
 }

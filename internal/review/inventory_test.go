@@ -136,3 +136,16 @@ func TestRejectInvalidInputs(t *testing.T) {
 		t.Fatal("accepted wrong baseline")
 	}
 }
+
+func TestReviewAPIVersion(t *testing.T) {
+	const want = "baselinecurator.io/v1alpha1"
+	e := build(t, snapshot(t, "complete"))
+	p := e.Draft()
+	data, err := p.YAML()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.APIVersion != want || p.APIVersion != want || !bytes.HasPrefix(data, []byte("apiVersion: "+want+"\n")) {
+		t.Fatal("unexpected evidence or proposal API version")
+	}
+}

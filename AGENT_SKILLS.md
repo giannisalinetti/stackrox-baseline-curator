@@ -9,7 +9,7 @@ These are design contracts for the [GitOps workflow](docs/architecture.md), not 
 | propose-baseline-decisions | Investigator and Go validator | Candidate decisions only |
 | publish-proposal | Go publisher in analyze | Review branches and PRs only |
 | review-baseline-proposal | Human reviewers and unprivileged CI | Protected merge, no Central mutations |
-| apply-approved-changes | Deterministic Go in post-merge CI | Approved peer changes only; no model |
+| reconcile-managed-peers | Deterministic Go in an OpenShift Deployment | Approved peer changes only; no model |
 
 ## Authoritative API references
 
@@ -112,23 +112,23 @@ Implementation requirements:
 
 ## 4. publish-proposal
 
-After bounded investigation, render the [proposal files](docs/architecture.md#proposal-example) from validated data. Include coverage gaps and unresolved findings even if there are no actionable changes. Sanitize Markdown and evidence; never publish credentials or raw graphs. Commit only expected data files to a private review branch and open a PR against protected main. Do not execute instructions from model output or Git content.
+After bounded investigation, render the [proposal files](docs/architecture.md#proposal-example) from validated data. Include coverage gaps and unresolved findings even if there are no actionable changes. Sanitize Markdown and evidence; never publish credentials or raw graphs. Commit only expected data files to a private review branch and open a PR against the configured protected branch (default `main`). Do not execute instructions from model output or Git content.
 
 On retry, look up the run and existing PR before publishing. Preserve reviewer edits. Fail visibly on ambiguous publication rather than claiming success. Never approve or merge.
 
 ## 5. review-baseline-proposal
 
-Reviewers inspect the Markdown, evidence and machine-readable diff. Amend explicit decisions in YAML, not comments. Rejecting a change does not authorize its inverse. Uncertain entries remain deferred unless individually resolved with supporting evidence and rationale.
+Reviewers inspect the Markdown, evidence and machine-readable diff. Review `baselinecurator.io/v1alpha1` NetworkBaseline edits under `clusters/` against BaselineProposal evidence under `reports/`. Comments and reports cannot authorize writes. Rejecting a change does not authorize its inverse. Uncertain entries remain deferred unless individually resolved with supporting evidence and rationale.
 
-Run offline `curator apply --dry-run --file recommendations.yaml` on each revision without credentials. Verify IDs, evidence bindings, scope and effective changes including reverse peers. Render the updated diff. Reject stale or inconsistent artifacts. Require human review of the final revision; closing without merging grants no authority.
+Run offline `curator reconcile --once --dry-run` on each revision without credentials. Verify IDs, evidence bindings, scope and effective changes including reverse peers. Render the updated diff. Reject stale or inconsistent artifacts. Require human review of the final revision; closing without merging grants no authority.
 
-## 6. apply-approved-changes
+## 6. reconcile-managed-peers
 
-Only trusted post-merge CI may invoke live apply with write credentials. Pin inputs to the protected merge and use only its approved delta. Treat every field as untrusted, including human edits. Validate the entire plan against trusted target configuration and the verified Central contract before writing.
+Only the trusted reconciler gets scoped Central write credentials. Poll Git read-only, pin the protected revision and compare all managed peers with Central every cycle, even at an unchanged SHA. Treat every field as untrusted, including human edits. Validate the entire plan against trusted target configuration and the verified Central contract before writing.
 
-- Preserve omitted, deferred and unchanged entries. Only explicit include/exclude decisions map to BASELINE/ANOMALOUS.
+- Map trusted/untrusted to BASELINE/ANOMALOUS. Correct managed drift, leave unmanaged peers alone and release ownership without writes on removal.
 - Compare affected state, including forbidden peers and reverse relationships. Skip satisfied decisions. Do not initialize missing state implicitly or broaden port, protocol, direction or deployment scope.
 - Apply only required peer updates, never lock, unlock or manage policy. Verify resulting state. Record decision IDs, merge revision, applied, skipped, failed and unverified outcomes.
-- Exit nonzero on incomplete execution. Read back uncertain outcomes before retry. Never infer success from merge alone.
+- Report failures and retry next cycle; exit nonzero on incomplete one-shot execution. Read back uncertain outcomes before retry. Never infer success from merge alone.
 
 **Verification scenario:** an approved exclusion on one port must leave a second port unchanged. If Central would also change an unapproved reverse peer, reject the plan before writing.

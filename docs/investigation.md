@@ -33,7 +33,7 @@ One custom Google ADK Go agent runs in a fresh in-memory session. Go supplies on
 
 The Markdown report lists factual mismatches even without inference. In the complete fixture, the API learns TCP 443 while the database forbids the reverse entry. These are two views of one relationship. Investigate stale state and workload intent before inferring poisoning. On the partial capture, database membership is unknown; no prior result is reused.
 
-The evidence JSON adds an investigation section. Collection and investigation completeness are independent. Incomplete coverage, inference errors, invalid output and exhausted budgets produce nonzero status; inspect the report for unassessed rows. All YAML actions remain deferred, even when a discrepancy is suspicious. No verified change contract or corroborating workload evidence is available yet.
+The evidence JSON adds an investigation section. Collection and investigation completeness are independent. Incomplete coverage, inference errors, invalid output and exhausted budgets produce nonzero status; inspect the report for unassessed rows. The investigator itself defers decisions. The [Sprint 5 planner](reconciliation.md) can propose exclusions for a complete, corroborated mismatch. A single suspicious row cannot trigger a proposal.
 
 Remaining work includes richer workload and alert context, broader local reference coverage, provider validation against deployed models and testing supported recommendations against verified Central semantics.
 

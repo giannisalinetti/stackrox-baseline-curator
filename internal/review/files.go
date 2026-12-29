@@ -29,6 +29,9 @@ type Bundle struct {
 }
 
 func (e Evidence) Render(markdown []byte, investigation any) (Bundle, error) {
+	return e.RenderProposal(markdown, investigation, e.Draft())
+}
+func (e Evidence) RenderProposal(markdown []byte, investigation any, p Proposal) (Bundle, error) {
 	bundle := struct {
 		Evidence
 		Investigation any `json:"investigation,omitempty"`
@@ -37,7 +40,7 @@ func (e Evidence) Render(markdown []byte, investigation any) (Bundle, error) {
 	if err != nil {
 		return Bundle{}, err
 	}
-	proposal, err := e.Draft().YAML()
+	proposal, err := p.YAML()
 	if err != nil {
 		return Bundle{}, err
 	}

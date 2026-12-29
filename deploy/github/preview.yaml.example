@@ -1,0 +1,40 @@
+# Install in the PRIVATE review repository, not the application source repo.
+name: Baseline review
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+permissions:
+  contents: read
+jobs:
+  preview:
+    name: Curator offline preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch exact base and proposed merge as data
+        env:
+          TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          MERGE: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git init -q review
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -C review -c "http.extraheader=Authorization: Basic $auth" fetch --no-tags --depth=2 \
+            "https://github.com/$GITHUB_REPOSITORY.git" "$MERGE"
+          test "$(git -C review rev-parse "$MERGE^1")" = "$BASE"
+          test "$(git -C review rev-parse "$MERGE^2")" = "$HEAD_SHA"
+          git -C review worktree add --detach ../base "$BASE"
+          git -C review worktree add --detach ../candidate "$MERGE"
+      - name: Compare reviewed ownership without Central or model access
+        env:
+          IMAGE: ${{ vars.CURATOR_IMAGE }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE" =~ ^[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}$ ]]
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --memory 1g \
+            -v "$PWD/base:/base:ro" -v "$PWD/candidate:/candidate:ro" \
+            "$IMAGE" reconcile --once --dry-run --base /base --root /candidate

@@ -1,6 +1,6 @@
 # StackRox Baseline Curator — GitOps architecture
 
-One Go image, two commands, no long-running curator service. Central owns baseline state. A private Git repository records proposed changes and human decisions. CI records execution outcomes. See the [spec and roadmap](../SPEC.md#10-proposed-mvp-sprints), [skills](../AGENT_SKILLS.md) and [collector runbook](collector.md).
+One Go image, two roles: an analysis Job and a planned reconciler Deployment. Git owns reviewed peer states; Central supplies actual state. See the [spec and roadmap](../SPEC.md#10-proposed-mvp-sprints), [skills](../AGENT_SKILLS.md) and [collector runbook](collector.md).
 
 ```mermaid
 flowchart TD
@@ -12,14 +12,15 @@ flowchart TD
     V --> R{Human review}
     R -->|Amend| B
     R -->|Reject| X[Close without applying]
-    R -->|Merge| M[Protected main revision]
-    M --> P[Trusted CI: curator apply]
+    R -->|Merge| M[Protected branch]
+    M -->|Poll pinned revision| P[curator reconcile]
+    P -->|Repeat even without new commits| P
     P -->|Read, patch, verify| C
-    P --> L[Per-decision CI report]
+    P --> L[Per-cycle report]
 ```
 
 ## Analysis and publication
-The [Sprint 4 runbook](publication.md) describes the GitHub implementation, private destination checks and retry keys. The CronJob is suspended until configured. Protected merge validation and apply are still planned.
+The [Sprint 4 runbook](publication.md) describes the GitHub implementation, private destination checks and retry keys. The CronJob is suspended until configured. Offline review validation is implemented; the live reconciler is still planned.
 
 Use the same template for manual and scheduled Jobs, with CronJob concurrency policy Forbid. Start a fresh in-memory ADK session per run. Analyze the entire accessible graph and native baseline inventory, not just differences from Git. Preserve quiet deployments, gaps and evidence of cross-namespace traffic. Existing alerts are optional evidence; operators own alert configuration.
 
@@ -61,14 +62,14 @@ On endpoint failure or invalid output, report incomplete investigation without r
 
 ## Proposal example
 
-In a private repository separate from the application source, publish a branch such as `curator/production/payments/run-42`. Under `clusters/production/payments/run-42/`, include:
+In a private repository separate from the application source, publish a branch such as `curator/production/payments/run-42`. Under `reports/production/payments/run-42/`, include:
 
 - `analysis.md`: scope, capture time, coverage, suspicious and uncertain findings, relevant counterevidence and proposed effects.
 - `evidence.json`: minimal sanitized observations linked by ID, including original membership and any reverse effects. Never commit raw snapshots or tokens.
 - `recommendations.yaml`: versioned, machine-readable decisions. See the [proposal schema](proposal.schema.json) and [offline replay](replay.md). This example illustrates a future reviewed decision, not a native API payload or CRD:
 
 ```yaml
-apiVersion: curator.stackrox.io/v1alpha1
+apiVersion: baselinecurator.io/v1alpha1
 kind: BaselineProposal
 metadata:
   runId: run-42
@@ -79,7 +80,7 @@ spec:
   recommendations:
     - id: decision-1
       deploymentId: api-1
-      peer: {id: ext-1, type: EXTERNAL_SOURCE}
+      peer: {id: db-1, type: DEPLOYMENT}
       ingress: false
       port: 443
       protocol: L4_PROTOCOL_TCP
@@ -89,6 +90,31 @@ spec:
 
 Keep unresolved findings visible. Distinguish failure or partial coverage from a clean report. Use stable run and decision IDs for retry deduplication. Link equivalent outstanding PRs rather than duplicating them. Never force-push over reviewer edits. New material evidence requires review of the revised proposal. Record failed publication in Job status and exit nonzero.
 
+## Desired state
+
+The analyzer proposes edits to `clusters/<cluster-id>/<namespace>/<deployment-id>.yaml` alongside the report. Only these manifests express intent. The example below corresponds to the exclusion above; it is a Git document, not a CRD or Central payload.
+
+```yaml
+apiVersion: baselinecurator.io/v1alpha1
+kind: NetworkBaseline
+metadata:
+  name: api-1
+  namespace: payments
+spec:
+  clusterId: cluster-1
+  deploymentId: api-1
+  peers:
+    - peer: {id: db-1, type: DEPLOYMENT}
+      ingress: false
+      port: 443
+      protocol: L4_PROTOCOL_TCP
+      state: untrusted
+      runId: run-42
+      decisionId: decision-1
+```
+
+This excerpt shows one endpoint; the [offline validator](reconciliation.md) requires its matching reverse declaration and real evidence identifiers. Only `trusted` and `untrusted` are managed states. A deferred recommendation leaves existing intent intact. Removing a declaration releases ownership; it does not reverse a previous update. Archive legacy run directories outside `clusters/` before enabling validation. They are rejected, not treated as desired state.
+
 ## Trust boundaries
 
 | Actor | Access |
@@ -96,17 +122,17 @@ Keep unresolved findings visible. Distinguish failure or partial coverage from a
 | Analysis Job | Scoped Central reads, inference and Git branch/PR creation. No main push, approval or merge. |
 | Human reviewers | Review, amend or reject using Git permissions. Merge the reviewed revision only. |
 | PR validation | Trusted binary, read-only proposal checkout, no Central token. Render the YAML diff and reject inconsistencies. |
-| Post-merge CI | Read the exact protected revision and use scoped Central credentials. No model or Git write access required. |
+| Reconciler Deployment | Read the exact protected revision and use scoped Central credentials. No model or Git write access required. |
 
-Protect main against direct pushes and require reviewed changes and successful checks. On edits, rerun validation and require fresh approval. Run privileged CI from trusted configuration and a pinned binary, never scripts supplied by a proposal. Bind Central address, credentials and allowed scopes in CI, not YAML. Git author metadata alone cannot prove approval.
+Protect the configured branch (default `main`) against direct pushes and require reviewed changes and successful checks. On edits, rerun validation and require fresh approval. Run the reconciler from trusted configuration and a pinned binary, never scripts supplied by a proposal. Bind Central address, credentials and allowed scopes in trusted deployment configuration, not review YAML. Git author metadata alone cannot prove approval.
 
-## Application and recovery
+## Reconciliation and recovery
 
-1. Select new approved proposal deltas from the merge, not all existing files. Serialize application per target. Record the merge SHA and decision IDs. Never replay a superseded revision as a fresh deployment.
+1. Poll the protected branch and Central on every interval, even at the same SHA. Serialize cycles per target. Pin and record the revision and decision IDs. If Git cannot be verified, skip writes and retry later.
 2. Run the same schema, scope and evidence checks as offline preview. Validate the entire plan before issuing writes. The [collector API mapping](collector.md#change-granularity--documentation-only) describes why reverse peers and external aggregation matter.
 3. Compare affected relationships with live state. Do not initialize missing baselines implicitly; where safe reads cannot be established, report the target as unverifiable. Skip satisfied entries and reject conflicting or broader effects. This comparison does not freeze Central.
-4. Translate only explicit include/exclude decisions into native peer status updates. Read back affected relationships. Record failures separately; multiple deployments are not assumed atomic. After an ambiguous response, verify first and retry only outstanding approved effects.
-5. Keep the report in CI linked to the merge. A Git revert does not itself undo a Central change; remediation requires an explicitly reviewed compensating decision.
+4. Translate only managed trusted/untrusted states into native peer status updates. Read back affected relationships. Record failures separately; multiple deployments are not assumed atomic. After an ambiguous response, verify first and retry only outstanding approved effects.
+5. Log per-item outcomes with the revision. Recheck actual state on the next cycle, correcting only managed drift. A reviewed revert that restores a previous explicit state reconciles to that state.
 
 ## Evolution and references
 

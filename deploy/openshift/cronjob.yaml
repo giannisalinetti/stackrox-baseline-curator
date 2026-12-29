@@ -40,6 +40,7 @@ spec:
                 - -max-calls=250
                 - -out=/work/review
                 - -publish=$(REVIEW_REPOSITORY)
+                - -branch=$(REVIEW_BRANCH)
               envFrom:
                 - configMapRef:
                     name: curator-settings

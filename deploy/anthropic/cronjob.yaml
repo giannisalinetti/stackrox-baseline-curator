@@ -25,6 +25,7 @@ spec:
                 - -max-calls=$(CURATOR_MAX_CALLS)
                 - -out=/work/review
                 - -publish=$(REVIEW_REPOSITORY)
+                - -branch=$(REVIEW_BRANCH)
               env:
                 - name: CURATOR_MODEL_TOKEN
                   $patch: delete

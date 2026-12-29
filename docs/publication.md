@@ -1,6 +1,6 @@
 # Sprint 4 — OpenShift execution and GitHub review
 
-The image runs one command, `curator analyze`. It reads a saved collector JSON **or** collects from Central in memory, runs the [investigator](investigation.md), writes a private review directory, and optionally opens a GitHub PR. It never merges, runs Git content, or sends a baseline update.
+The analysis Job runs `curator analyze`. It reads a saved collector JSON **or** collects from Central in memory, runs the [investigator](investigation.md), writes a private review directory, and optionally opens a GitHub PR. It never merges, runs Git content, or sends a baseline update.
 
 ## Local smoke test
 
@@ -25,7 +25,7 @@ work=$(mktemp -d)
 
 ## Publish a private review
 
-1. Use a separate **private GitHub.com repository** with an initial commit on protected `main`. Do not use the public source repository. Limit access and retention: sanitized reports still contain topology identifiers. Require human approvals, block direct pushes and bypass, and invalidate stale reviews. The publisher checks repository identity, private visibility and the protected flag, not the full review policy.
+1. Use a separate **private GitHub.com repository** with an initial commit on the protected review branch (default `main`; set `-branch` or `REVIEW_BRANCH` in the ConfigMap). Do not use the public source repository. Limit access and retention: sanitized reports still contain topology identifiers. Require human approvals, block direct pushes and bypass, and invalidate stale reviews. The publisher checks repository identity, private visibility and the protected flag, not the full review policy.
 2. Scope the publisher credential to that repository (metadata read, contents and pull requests read/write). Enforce branch restrictions at the Git host, not just in the CLI. Keep this identity out of approver and bypass groups. Never inject a Central write credential. Do not run privileged workflows against PR-controlled code.
 3. Inject `CURATOR_GITHUB_TOKEN` and add `-publish owner/private-repo`. For a first test, use synthetic input with the model configured as in the [investigation guide](investigation.md):
 
@@ -114,8 +114,8 @@ Keep the managed manifest in sync with this choice. `Forbid` prevents overlappin
 
 ## Failure and retry semantics
 
-- Only **analysis.md**, **evidence.json** and **recommendations.yaml** from the in-memory renderer are committed under `clusters/<cluster-id>/<namespace-or-_all>/<run-id>/`. Existing disk files are never uploaded.
+- **analysis.md**, **evidence.json** and **recommendations.yaml** from the in-memory renderer are committed under `reports/<cluster-id>/<namespace-or-_all>/<run-id>/`. Existing disk files are never uploaded.
 - A saved snapshot uses its normalized run ID. Live OpenShift Pods use the Job controller UID from the downward API so replacement Pods target the same branch despite a fresh capture. A new manual Job is a new run. Outside Kubernetes, a fresh live capture gets a new ID unless the caller supplies the same unique `CURATOR_JOB_UID` for retries.
 - The publisher looks for the exact review branch under `curator/` before creating a ref. An open PR is reused without replacing the original evidence or reviewer edits. A closed PR is never reopened. Retry can repeat inference; the first published review remains authoritative for that Job.
-- A single commit contains all three files. The publisher only creates refs. If a previous attempt left a branch without a PR, recovery requires the same tree and main parent. If the branch diverged, the result is ambiguous or a concurrent writer won, the command fails without overwriting anything. Inspect the branch and retry with the same input or start a new review deliberately.
+- A single commit includes the three reports plus any [proposed peer declarations](reconciliation.md). The publisher reads existing declarations from the pinned base tree and preserves unrelated peers. The publisher only creates refs. If a previous attempt left a branch without a PR, recovery requires the same tree and protected parent. If the branch diverged, the result is ambiguous or a concurrent writer won, the command fails without overwriting anything. Inspect the branch and retry with the same input or start a new review deliberately.
 - Partial reports are published for investigation when possible, then the command exits nonzero. A failed Job may therefore have an open PR. A fatal collection error may produce no report. A successful PR is not approval or remediation. No real repository or cluster credentials are needed for the automated publication tests.

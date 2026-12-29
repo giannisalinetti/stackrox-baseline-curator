@@ -11,6 +11,7 @@ internal/**
 !internal/central/
 !internal/investigate/
 !internal/review/
+!internal/desired/
 !internal/publish/
 !internal/*/*.go
 **/*_test.go

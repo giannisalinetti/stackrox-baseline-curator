@@ -1,6 +1,6 @@
 # StackRox Baseline Curator — GitOps specification
 
-Status: [Collector](docs/collector.md) live reads validated on RHACS 5.0.2. [Offline replay](docs/replay.md) demonstrated with synthetic snapshots. [Snapshot investigation](docs/investigation.md) demonstrated with Claude on synthetic data. [GitHub publication](docs/publication.md) is opt-in. Apply is not implemented.
+Status: [Collector](docs/collector.md) live reads validated on RHACS 5.0.2. [Offline replay](docs/replay.md) demonstrated with synthetic snapshots. [Snapshot investigation](docs/investigation.md) demonstrated with Claude on synthetic data. [GitHub publication](docs/publication.md) is opt-in. [Offline desired-state preview](docs/reconciliation.md) is implemented. Continuous reconciliation is planned, not implemented.
 
 ## 1. Purpose and agreed requirements
 
@@ -8,11 +8,11 @@ Help operations and security teams detect potentially malicious traffic, especia
 
 RHACS discovery resembles trust on first use (TOFU): observation establishes baseline membership, not legitimacy. After discovery, new out-of-baseline flows are anomalous. Marking a learned flow anomalous and enabling baseline violations are distinct. Operators own runtime policy creation and alert configuration. The curator neither checks readiness nor manages policies. Do not promise retroactive alerts, suppression of unrelated runtime policies, or traffic blocking.
 
-Ship one Go binary with two commands. Git records **incremental decisions**, not the desired state of every connection. Central remains authoritative for current baselines.
+Ship one Go binary with two commands. Git owns explicitly managed peer relationships; Central retains ownership of unmanaged peers. Both review and desired-state documents use `baselinecurator.io/v1alpha1`.
 
 - `curator analyze` runs in a scheduled OpenShift CronJob or manual Job, investigates traffic with Google ADK and proposes changes on a branch in a private baseline repository.
-- Operations and security teams review the evidence and amend decisions in a pull request (PR) or merge request (MR). Merging the reviewed revision into protected `main` authorizes its explicit changes.
-- `curator apply --file recommendations.yaml` runs in trusted post-merge CI. It validates, translates, applies and verifies only the approved changes without model inference. There is no separate generation command.
+- Operations and security teams review the evidence and amend decisions in a pull request (PR) or merge request (MR). Merging the reviewed revision into the configured protected branch (default `main`) authorizes its explicit changes.
+- `curator reconcile` runs as an OpenShift Deployment. It polls Git and Central even when the revision is unchanged, corrects managed drift and verifies convergence without inference.
 
 The curator runs on OpenShift with Google ADK. Production assessments use only local Red Hat OpenShift AI inference (vLLM directly or through llm-d), with no public fallback. Claude and OpenAI APIs remain options for non-production data. See the [architecture draft](docs/architecture.md).
 
@@ -20,7 +20,7 @@ The curator runs on OpenShift with Google ADK. Production assessments use only l
 
 Git hosting supplies the review UI, authentication, permissions and history. No custom web service, application database, PVC or persistent agent session is required. See the [architecture](docs/architecture.md) and [skill contracts](AGENT_SKILLS.md).
 
-Choose the Git host, CI runner, repository and reviewer rules, schedule/timezone, default lookback, permitted evidence and retention, model IDs and supported platform versions at deployment. Keep application source separate from review data. Policy management, traffic enforcement and continuous reconciliation of old proposals are out of scope.
+Choose the Git host, CI runner, repository and reviewer rules, schedule/timezone, default lookback, permitted evidence and retention, model IDs and supported platform versions at deployment. Keep application source separate from review data. Policy management, traffic enforcement and replaying historical proposals are out of scope.
 
 ## 3. Inputs and scope
 
@@ -82,7 +82,7 @@ The report also lists analysis coverage, unassessed connections, tool failures, 
 
 ## 6. Git review and approval
 
-Publish a Markdown report, versioned YAML proposal and sanitized evidence on a review branch. Show snapshot time, scope, coverage, model, evidence, uncertainty, rationale and exact before/after effects, including reverse peers. YAML is the decision record; prose and comments cannot authorize a change. See the [proposal example](docs/architecture.md#proposal-example).
+Publish a Markdown report, versioned YAML proposal and sanitized evidence on a review branch. Show snapshot time, scope, coverage, model, evidence, uncertainty, rationale and exact before/after effects, including reverse peers. Only reviewed `NetworkBaseline` manifests matching the [schema](docs/networkbaseline.schema.json) define desired state; prose and comments cannot authorize a change. See the [proposal example](docs/architecture.md#proposal-example).
 
 - Show additions, removals, retained entries, and unresolved items relative to the captured baseline state.
 - Rejecting an agent recommendation does not imply the opposite action: the operator must choose the final disposition.
@@ -91,18 +91,19 @@ Publish a Markdown report, versioned YAML proposal and sanitized evidence on a r
 
 Require a human review of the final revision and passing validation before merge. Revalidate edits and refresh the rendered diff; invalidate stale reviews. The analysis identity cannot approve, merge, bypass protection or push to main. Closing without merge has no Central effect. Link the merge revision, review record and CI result. Never interpret a YAML approval flag or a branch name alone as proof of approval.
 
-## 7. Apply semantics
+## 7. Selective reconciliation
 
-- Pre-merge `curator apply --dry-run --file recommendations.yaml` validates the captured proposal offline, without Central calls or write credentials. Report predicted effects, not current state.
-- Trusted CI selects only proposals introduced or explicitly changed by the approved merge, pinned to its exact revision. Process only newly approved decisions, not the entire repository or previously executed entries. Validate edited input again before any write.
-- Map `exclude` to ANOMALOUS and `include` to BASELINE. `preserve`, `defer`, omissions and unresolved findings never cause writes. Never replace whole baselines, change locks or alter policies.
+- Keep advisory `BaselineProposal` reports under `reports/`. Propose corresponding `NetworkBaseline` edits under `clusters/` in the same PR. Never interpret historical reports as instructions.
+- Pre-merge `curator reconcile --once --dry-run` validates the checkout against captured evidence offline. Preview the managed diff including ownership changes without Central access or privileged secrets.
+- Each cycle pin the latest reviewed protected revision, validate the entire managed scope and compare it with live Central. Skip writes on unavailable, invalid or conflicting inputs. Serialize cycles per target. Support `--once` for one cycle.
+- Map reviewed `exclude` to `untrusted` (ANOMALOUS) and `include` to `trusted` (BASELINE). Deferred or preserved proposals do not edit desired state. Removing a declaration releases ownership without changing Central. Never replace whole baselines, change locks or alter policies.
 - Validate scope, deployment and peer identities, direction, protocol, destination port and all indirect effects against the target version. Reject unrepresentable or out-of-scope effects rather than broadening the change.
 - Read current state for idempotency, skip satisfied decisions, apply targeted peer updates and verify both sides where relevant. Mere absence from the baseline does not prove explicit exclusion. Fail closed on ambiguous identities or unknown affected state. No freeze or whole-baseline equality requirement; unrelated drift is accepted.
-- Record applied, unchanged, failed and unverified outcomes per decision with the merge revision. Exit nonzero on incomplete execution. Reconcile uncertain outcomes before retrying; never blindly replay an entire merge. A merge alone is not proof of remediation.
+- Record applied, unchanged, failed and unverified outcomes per decision with the merge revision. Exit nonzero on incomplete one-shot execution; report failures and retry on subsequent controller cycles. Reconcile uncertain outcomes before retrying; never blindly replay an entire merge. A merge alone is not proof of remediation.
 
 ## 8. Operational boundaries
 
-Use a non-root OpenShift-compatible image supporting arbitrary UIDs, injected Secrets, ConfigMaps, TLS verification, proxy and custom CA support. Keep Central read credentials, inference credentials and branch-scoped Git access in the analysis Job. Inject scoped Central write credentials only into trusted apply jobs. Never run PR-controlled code with write credentials. Treat model output, Git data and workload metadata as untrusted input. Do not commit credentials, raw graphs or sensitive logs.
+Use a non-root OpenShift-compatible image supporting arbitrary UIDs, injected Secrets, ConfigMaps, TLS verification, proxy and custom CA support. Keep Central read credentials, inference credentials and branch-scoped Git access in the analysis Job. Inject scoped Central write credentials only into the trusted reconciler with read-only Git access. Never run PR-controlled code with write credentials. Treat model output, Git data and workload metadata as untrusted input. Do not commit credentials, raw graphs or sensitive logs.
 
 ## 9. Acceptance criteria
 
@@ -112,10 +113,10 @@ Use a non-root OpenShift-compatible image supporting arbitrary UIDs, injected Se
 4. Production inference stays local, including during outages. Only read tools are available to ADK.
 5. Scheduled and manual runs publish equivalent private review artifacts. Retries avoid duplicate PRs and never overwrite reviewer edits.
 6. Evidence and YAML edits require renewed validation and review. Closed, unmerged or superseded revisions cannot trigger live writes.
-7. Dry-run makes no Central calls. Untrusted jobs cannot obtain write credentials. Only the protected merge's approved delta is eligible.
+7. Dry-run makes no Central calls. Untrusted jobs cannot obtain write credentials. Only protected desired state is eligible; deleting a declaration causes no PATCH.
 8. Tests cover two ports on one peer, reverse effects, namespace boundaries, forbidden peers and unsupported targets. No unrelated entry or lock changes.
 9. Repeating an already satisfied decision performs no PATCH. Partial failures produce nonzero status and a per-item report. Ambiguous writes are reconciled before retry.
-10. Pilot runs demonstrate a suspicious learned flow, a deferred flow, human amendments, merge, verified result and traceability from finding to CI outcome.
+10. Pilot runs demonstrate a suspicious learned flow, a deferred flow, human amendments, merge, verified result and traceability from finding to reconciliation outcome. Introduce managed drift without a new commit and demonstrate repair while unmanaged peers remain unchanged.
 
 Formal model evaluation, broad model certification and dedicated adversarial testing remain deferred.
 
@@ -129,8 +130,8 @@ Six two-week planning increments, not delivery commitments. Each sprint ends wit
 | 2 — Evidence and proposal (offline demo passed) | Normalize inventory, stable IDs and membership. Define YAML schema, sanitized evidence and Markdown renderer. | Replay two snapshots, including a quiet deployment and missing partition (AC 2). |
 | 3 — ADK investigation (demo passed) | Integrate a single investigator, scoped tools, local ATT&CK references, provider adapters and Go validation. | Detect a suspicious learned flow, defer uncertainty and handle inference failure (AC 3–4). |
 | 4 — Git publication (local tests and server dry-run passed) | Package analyze for manual Jobs and CronJobs. Publish branches and PRs with deduplication and separate credentials. | Retry a scheduled and manual run without losing human edits (AC 5). |
-| 5 — Protected review and preview | Configure branch protections and offline apply validation. Bind proposals and evidence to reviewed revisions. | Demonstrate edits, rejection, stale review invalidation and offline preview without privileged secrets (AC 6–7). |
-| 6 — Apply and pilot | Implement deterministic translation, scoped updates, verification, retry handling and CI reporting. | Exercise failure cases against fixtures, then pilot on an authorized test Central with verified contracts (AC 8–10). |
+| 5 — Desired state and protected review (local tests; live branch controls pending) | Define the NetworkBaseline schema, publish proposed manifest edits, support a configurable protected branch and validate evidence and desired state offline. | Demonstrate edits, rejection, stale review invalidation and offline preview without privileged secrets (AC 6–7). |
+| 6 — Reconciliation and pilot | Deploy the polling reconciler with scoped drift correction, verification, retry handling and per-cycle reporting. | Exercise failure cases against fixtures, then pilot on an authorized test Central with verified contracts (AC 8–10). |
 
 ## 11. References and implementation prerequisites
 
@@ -141,6 +142,6 @@ Use [Red Hat OpenShift AI 3.6 documentation](https://docs.redhat.com/en/document
 - [Google ADK Go](https://github.com/google/adk-go): selected framework; verify the pinned release's actual Go APIs rather than assuming Python feature parity.
 - [RHACS 4.11 API object reference](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/api_reference/common-object-reference): describes deployment-scoped network baselines and peer representations. This is a reference, not a declaration that 4.11 is the target version.
 
-Before live apply implementation, inspect the target Central API documentation and verify graph filtering/time semantics, retention, read permissions, baseline update semantics, and supported peer operations. Do not invent endpoint paths or promise an import format before this verification.
+Before live reconciliation implementation, inspect the target Central API documentation and verify graph filtering/time semantics, retention, read permissions, baseline update semantics, and supported peer operations. Do not invent endpoint paths or promise an import format before this verification.
 
 Model compatibility testing is future work. Keep provider-specific behavior inside the adapter.

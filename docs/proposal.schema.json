@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "required": ["apiVersion", "kind", "metadata", "spec"],
   "properties": {
-    "apiVersion": {"const": "curator.stackrox.io/v1alpha1"},
+    "apiVersion": {"const": "baselinecurator.io/v1alpha1"},
     "kind": {"const": "BaselineProposal"},
     "metadata": {
       "type": "object",
@@ -46,9 +46,13 @@
         "port": {"type": "integer", "minimum": 0, "maximum": 65535},
         "protocol": {"$ref": "#/definitions/id"},
         "action": {"enum": ["include", "exclude", "preserve", "defer"]},
+        "rationale": {"type":"string","minLength":1},
+        "supportingEvidence": {"type":"string","minLength":1},
         "evidenceRefs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/id"}}
       },
       "if": {"properties": {"action": {"enum": ["include", "exclude"]}}},
+        "rationale": {"type":"string","minLength":1},
+        "supportingEvidence": {"type":"string","minLength":1},
       "then": {"properties": {"port": {"minimum": 1}, "peer": {"properties": {"id": {"minLength": 1}}}}}
     }
   }

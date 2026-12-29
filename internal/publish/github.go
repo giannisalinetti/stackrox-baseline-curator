@@ -5,6 +5,7 @@ package publish
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,26 +13,39 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/giannisalinetti/stackrox-baseline-curator/internal/desired"
 	"github.com/giannisalinetti/stackrox-baseline-curator/internal/review"
 )
 
 type GitHub struct {
-	repo, token string
-	client      *http.Client
+	repo, token, base string
+	client            *http.Client
 }
 
 var component = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$`)
 var sha = regexp.MustCompile(`^[a-f0-9]{40}$`)
 
 func New(repo, token string) (*GitHub, error) {
+	return NewBranch(repo, token, "main")
+}
+func NewBranch(repo, token, base string) (*GitHub, error) {
+	for _, part := range strings.Split(base, "/") {
+		if !component.MatchString(part) || strings.Contains(part, "..") || strings.HasSuffix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return nil, errors.New("invalid protected branch")
+		}
+	}
+	if strings.HasPrefix(base, "curator/") {
+		return nil, errors.New("protected branch cannot be a proposal branch")
+	}
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok || !component.MatchString(owner) || !component.MatchString(name) || strings.TrimSpace(token) == "" {
 		return nil, errors.New("publishing requires -publish owner/repo and CURATOR_GITHUB_TOKEN")
 	}
-	return &GitHub{repo, token, &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &GitHub{repo, token, base, &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
 type statusError int
@@ -88,7 +102,7 @@ type pull struct {
 }
 
 func (g *GitHub) verify(pr pull, branch string) (int, error) {
-	if pr.Number <= 0 || pr.Head.Ref != branch || pr.Base.Ref != "main" || !strings.EqualFold(pr.Head.Repo.FullName, g.repo) || !strings.EqualFold(pr.Base.Repo.FullName, g.repo) {
+	if pr.Number <= 0 || pr.Head.Ref != branch || pr.Base.Ref != g.base || !strings.EqualFold(pr.Head.Repo.FullName, g.repo) || !strings.EqualFold(pr.Base.Repo.FullName, g.repo) {
 		return 0, errors.New("unexpected pull request identity")
 	}
 	if pr.State != "open" {
@@ -99,7 +113,7 @@ func (g *GitHub) verify(pr pull, branch string) (int, error) {
 func (g *GitHub) lookup(ctx context.Context, branch string) (int, error) {
 	owner, _, _ := strings.Cut(g.repo, "/")
 	var prs []pull
-	if err := g.request(ctx, "/pulls?state=all&base=main&head="+url.QueryEscape(owner+":"+branch), nil, &prs); err != nil {
+	if err := g.request(ctx, "/pulls?state=all&base="+url.QueryEscape(g.base)+"&head="+url.QueryEscape(owner+":"+branch), nil, &prs); err != nil {
 		return 0, err
 	}
 	if prs == nil || len(prs) > 1 {
@@ -114,6 +128,9 @@ func (g *GitHub) lookup(ctx context.Context, branch string) (int, error) {
 // Publish uses a create-only ref as the concurrency boundary. A retry can
 // complete a missing PR only if the existing tree equals the proposed tree.
 func (g *GitHub) Publish(ctx context.Context, m review.Metadata, b review.Bundle, jobUID string) (int, error) {
+	return g.PublishPlan(ctx, m, b, jobUID, nil)
+}
+func (g *GitHub) PublishPlan(ctx context.Context, m review.Metadata, b review.Bundle, jobUID string, plan map[string]desired.Manifest) (int, error) {
 	scope := "_all"
 	if m.Namespace != "" {
 		scope = m.Namespace
@@ -132,7 +149,7 @@ func (g *GitHub) Publish(ctx context.Context, m review.Metadata, b review.Bundle
 	}
 	prefix := m.ClusterID + "/" + scope + "/"
 	branch := "curator/" + prefix + key
-	dir := "clusters/" + prefix + m.RunID + "/"
+	dir := "reports/" + prefix + m.RunID + "/"
 	var repo struct {
 		Visibility string
 		Private    bool
@@ -148,11 +165,11 @@ func (g *GitHub) Publish(ctx context.Context, m review.Metadata, b review.Bundle
 		Protected bool
 		Commit    object
 	}
-	if err := g.request(ctx, "/branches/main", nil, &main); err != nil {
+	if err := g.request(ctx, "/branches/"+url.PathEscape(g.base), nil, &main); err != nil {
 		return 0, err
 	}
 	if !main.Protected || !sha.MatchString(main.Commit.SHA) {
-		return 0, errors.New("requires initialized, protected main")
+		return 0, errors.New("requires initialized, protected target branch")
 	}
 	if n, err := g.lookup(ctx, branch); err != nil || n != 0 {
 		return n, err
@@ -168,12 +185,40 @@ func (g *GitHub) Publish(ctx context.Context, m review.Metadata, b review.Bundle
 		return 0, err
 	}
 	if !sha.MatchString(base.Tree.SHA) {
-		return 0, errors.New("invalid main tree")
+		return 0, errors.New("invalid base tree")
 	}
 	entry := func(name string, data []byte) map[string]string {
 		return map[string]string{"path": dir + name, "mode": "100644", "type": "blob", "content": string(data)}
 	}
 	entries := []map[string]string{entry("analysis.md", b.Analysis), entry("evidence.json", b.Evidence), entry("recommendations.yaml", b.Proposal)}
+	paths := make([]string, 0, len(plan))
+	for path := range plan {
+		paths = append(paths, path)
+	}
+	slices.Sort(paths)
+	for _, path := range paths {
+		patch := plan[path]
+		if err := patch.Validate(path); err != nil {
+			return 0, err
+		}
+		if patch.Spec.ClusterID != m.ClusterID || m.Namespace != "" && patch.Metadata.Namespace != m.Namespace {
+			return 0, errors.New("manifest outside review scope")
+		}
+		for _, p := range patch.Spec.Peers {
+			if p.RunID != m.RunID {
+				return 0, errors.New("wrong proposal run")
+			}
+		}
+		merged, err := g.merge(ctx, base.Tree.SHA, patch)
+		if err != nil {
+			return 0, err
+		}
+		data, err := merged.YAML()
+		if err != nil {
+			return 0, err
+		}
+		entries = append(entries, map[string]string{"path": path, "mode": "100644", "type": "blob", "content": string(data)})
+	}
 	var tree object
 	if err := g.request(ctx, "/git/trees", map[string]any{"base_tree": base.Tree.SHA, "tree": entries}, &tree); err != nil {
 		return 0, err
@@ -214,8 +259,55 @@ func (g *GitHub) Publish(ctx context.Context, m review.Metadata, b review.Bundle
 		}
 	}
 	var pr pull
-	if err := g.request(ctx, "/pulls", map[string]string{"head": branch, "base": "main", "title": title, "body": "Review " + dir + "analysis.md for coverage and uncertainty. Only recommendations.yaml records decisions. No changes were applied."}, &pr); err != nil {
+	if err := g.request(ctx, "/pulls", map[string]string{"head": branch, "base": g.base, "title": title, "body": "Review " + dir + "analysis.md for coverage and uncertainty. Check clusters/ for proposed managed state and reverse effects. Reports are advisory. No changes were applied."}, &pr); err != nil {
 		return 0, err
 	}
 	return g.verify(pr, branch)
+}
+
+// Resolve each path against the pinned tree. A failed or truncated listing
+// cannot be interpreted as permission to replace an existing declaration.
+func (g *GitHub) merge(ctx context.Context, id string, patch desired.Manifest) (desired.Manifest, error) {
+	parts := strings.Split(patch.Path(), "/")
+	for i, name := range parts {
+		var tree struct {
+			Truncated bool
+			Tree      []struct{ Path, Mode, Type, SHA string }
+		}
+		if err := g.request(ctx, "/git/trees/"+id, nil, &tree); err != nil {
+			return patch, err
+		}
+		if tree.Truncated || tree.Tree == nil {
+			return patch, errors.New("incomplete Git tree")
+		}
+		found := false
+		for _, e := range tree.Tree {
+			if e.Path != name {
+				continue
+			}
+			leaf := i == len(parts)-1
+			if !sha.MatchString(e.SHA) || leaf && (e.Type != "blob" || e.Mode != "100644") || !leaf && e.Type != "tree" {
+				return patch, errors.New("unsafe manifest path")
+			}
+			found = true
+			id = e.SHA
+			break
+		}
+		if !found {
+			return patch, nil
+		}
+	}
+	var blob struct{ Content, Encoding string }
+	if err := g.request(ctx, "/git/blobs/"+id, nil, &blob); err != nil {
+		return patch, err
+	}
+	data, err := base64.StdEncoding.DecodeString(blob.Content)
+	if err != nil || blob.Encoding != "base64" {
+		return patch, errors.New("invalid manifest blob")
+	}
+	base, err := desired.Parse(patch.Path(), data)
+	if err != nil {
+		return patch, err
+	}
+	return desired.Merge(base, patch)
 }
