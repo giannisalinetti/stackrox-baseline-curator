@@ -1,0 +1,39 @@
+{
+  "nodes": [
+    {
+      "entity": {
+        "id": "api",
+        "type": "DEPLOYMENT",
+        "deployment": {
+          "name": "api",
+          "namespace": "shop"
+        }
+      },
+      "outEdges": {
+        "1": {
+          "properties": [
+            {
+              "port": 443,
+              "protocol": "L4_PROTOCOL_TCP"
+            },
+            {
+              "port": 8443,
+              "protocol": "L4_PROTOCOL_TCP"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entity": {
+        "id": "db",
+        "type": "DEPLOYMENT",
+        "deployment": {
+          "name": "db",
+          "namespace": "data"
+        }
+      },
+      "outEdges": {}
+    }
+  ]
+}

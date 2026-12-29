@@ -1,0 +1,31 @@
+{
+  "deploymentId": "api",
+  "clusterId": "c1",
+  "namespace": "shop",
+  "peers": [
+    {
+      "entity": {
+        "info": {
+          "id": "db",
+          "type": "DEPLOYMENT",
+          "deployment": {
+            "name": "db",
+            "namespace": "data"
+          }
+        }
+      },
+      "properties": [
+        {
+          "port": 443,
+          "protocol": "L4_PROTOCOL_TCP",
+          "ingress": false
+        },
+        {
+          "port": 8443,
+          "protocol": "L4_PROTOCOL_TCP",
+          "ingress": false
+        }
+      ]
+    }
+  ]
+}

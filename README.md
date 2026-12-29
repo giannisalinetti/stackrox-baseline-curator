@@ -1,0 +1,43 @@
+# StackRox Baseline Curator
+
+StackRox Baseline Curator helps operations and security teams review traffic learned by Red Hat Advanced Cluster Security for Kubernetes (RHACS). A connection in a learned baseline is not necessarily legitimate: malicious traffic may have been present during discovery.
+
+The planned workflow is to reassess the network graph and native baselines on each run, publish evidence and recommendations for Git review, and apply only changes approved by a human through a protected merge.
+
+**Sprint 1 delivers the Go collector.** It captures deployment inventory, graph observations and optional native baselines as JSON. It does not classify traffic, publish to Git or submit baseline changes. Tests use synthetic data; validation against a live Central instance is pending.
+
+## Build and test
+
+Use Go 1.26 or later. Tests run against a local TLS server and require no Central credentials, Kubernetes cluster or model API.
+
+```sh
+go test ./...
+go build -o stackrox-collector ./cmd/collector
+./stackrox-collector -help
+```
+
+## Capture a network graph
+
+Set `ROX_CENTRAL_ADDRESS` to the Central HTTPS hostname with optional port. Inject a scoped, read-only RHACS API token as `ROX_READ_TOKEN`. Use `-ca /path/to/ca.pem` if Central uses a private CA.
+
+```sh
+umask 077
+./stackrox-collector -cluster "$CLUSTER_ID" -namespace shop -lookback 24h > shop.json
+```
+
+Replace `$CLUSTER_ID` with a cluster ID or unique name and `shop` with the namespace to review. Omit `-namespace` for cluster-wide collection. The default lookback is 24 hours. Use `-since` with an RFC3339 timestamp instead for a fixed start time.
+
+**The default run intentionally exits 1 with a partial snapshot.** Inspect `issues` in the JSON. Baseline reads are disabled because Central can initialize missing baselines even on a GET. Only add `-allow-baseline-initialization` if that side effect is acceptable. A complete capture exits 0; a fatal setup error may produce no JSON.
+
+Keep snapshots private and out of Git. They contain workload identities and network topology.
+
+## Documentation
+
+- [Collector runbook](docs/collector.md) — permissions, API behavior and live checks
+- [Specification and roadmap](SPEC.md) — requirements and sprint goals
+- [Architecture](docs/architecture.md) — planned analysis, review and apply workflow
+- [Agent capabilities](AGENT_SKILLS.md) — responsibilities and safety boundaries
+
+## License
+
+[Apache License 2.0](LICENSE)

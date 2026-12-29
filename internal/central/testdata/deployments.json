@@ -1,0 +1,22 @@
+{
+  "deployments": [
+    {
+      "id": "api",
+      "name": "api",
+      "namespace": "shop",
+      "clusterId": "c1"
+    },
+    {
+      "id": "db",
+      "name": "db",
+      "namespace": "data",
+      "clusterId": "c1"
+    },
+    {
+      "id": "quiet",
+      "name": "quiet",
+      "namespace": "shop",
+      "clusterId": "c1"
+    }
+  ]
+}

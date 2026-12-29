@@ -1,0 +1,28 @@
+# Go binaries and test output
+/bin/
+/collector
+/stackrox-collector
+/curator
+/replay
+*.test
+*.prof
+/coverage.out
+/coverage.html
+
+# Local credentials and environment
+/.aws/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Private Central captures and generated review data
+# Keep synthetic fixtures and documentation schemas tracked.
+/*.json
+/snapshots/
+/reports/
+/reviews/
+analysis.md
+evidence.json
+recommendations.yaml
