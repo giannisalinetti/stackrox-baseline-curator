@@ -19,6 +19,7 @@ flowchart TD
 ```
 
 ## Analysis and publication
+The [Sprint 4 runbook](publication.md) describes the GitHub implementation, private destination checks and retry keys. The CronJob is suspended until configured. Protected merge validation and apply are still planned.
 
 Use the same template for manual and scheduled Jobs, with CronJob concurrency policy Forbid. Start a fresh in-memory ADK session per run. Analyze the entire accessible graph and native baseline inventory, not just differences from Git. Preserve quiet deployments, gaps and evidence of cross-namespace traffic. Existing alerts are optional evidence; operators own alert configuration.
 

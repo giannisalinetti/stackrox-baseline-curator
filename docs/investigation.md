@@ -1,6 +1,6 @@
 # Sprint 3 — snapshot investigation
 
-This first implementation takes a [collector report](collector.md), not the sanitized output of [replay](replay.md). It does not call Central, publish to Git, or change a baseline. To exercise the real ADK runner using local test doubles, run:
+The snapshot example below takes a [collector report](collector.md), not the sanitized output of [replay](replay.md). It does not call Central, publish to Git, or change a baseline. See [live collection and publication](publication.md) for the other mode. To exercise the real ADK runner using local test doubles, run:
 
 ```sh
 go test -count=1 -v ./cmd/curator ./internal/investigate

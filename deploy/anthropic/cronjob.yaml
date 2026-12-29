@@ -1,0 +1,36 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: baseline-curator
+spec:
+  suspend: true
+  jobTemplate:
+    spec:
+      # Don't repeat billable inference on a failed publication.
+      backoffLimit: 0
+      template:
+        spec:
+          containers:
+            - name: curator
+              args:
+                - analyze
+                - -provider=anthropic
+                - -non-production
+                - -cluster=$(CLUSTER_ID)
+                - -namespace=$(TARGET_NAMESPACE)
+                - -lookback=24h
+                - -central-ca=/trust/central.pem
+                # Opt-in: native baseline GETs may initialize missing state.
+                - -allow-baseline-initialization
+                - -max-calls=$(CURATOR_MAX_CALLS)
+                - -out=/work/review
+                - -publish=$(REVIEW_REPOSITORY)
+              env:
+                - name: CURATOR_MODEL_TOKEN
+                  $patch: delete
+                - name: ANTHROPIC_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: curator-anthropic
+                      key: api-key
+                      optional: false

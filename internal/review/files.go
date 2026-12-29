@@ -23,26 +23,46 @@ func Load(input string) (Evidence, error) {
 	return Build(r)
 }
 
-func (e Evidence) Write(out string, markdown []byte, investigation any) error {
+// Bundle is the entire publication allowlist. Never walk the output directory.
+type Bundle struct {
+	Analysis, Evidence, Proposal []byte
+}
+
+func (e Evidence) Render(markdown []byte, investigation any) (Bundle, error) {
 	bundle := struct {
 		Evidence
 		Investigation any `json:"investigation,omitempty"`
 	}{e, investigation}
 	evidence, err := json.MarshalIndent(bundle, "", "  ")
 	if err != nil {
-		return err
+		return Bundle{}, err
 	}
 	proposal, err := e.Draft().YAML()
 	if err != nil {
+		return Bundle{}, err
+	}
+	return Bundle{markdown, append(evidence, '\n'), proposal}, nil
+}
+
+func (b Bundle) Write(out string) error {
+	if err := os.Mkdir(out, 0700); err != nil {
 		return err
 	}
-	if err = os.Mkdir(out, 0700); err != nil {
-		return err
-	}
-	for name, content := range map[string][]byte{"analysis.md": markdown, "recommendations.yaml": proposal, "evidence.json": append(evidence, '\n')} {
-		if err = os.WriteFile(filepath.Join(out, name), content, 0600); err != nil {
+	for name, content := range map[string][]byte{"analysis.md": b.Analysis, "recommendations.yaml": b.Proposal, "evidence.json": b.Evidence} {
+		if err := os.WriteFile(filepath.Join(out, name), content, 0600); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (e Evidence) Write(out string, markdown []byte, investigation any) error {
+	b, err := e.Render(markdown, investigation)
+	if err != nil {
+		return err
+	}
+	if err = b.Write(out); err != nil {
+		return err
 	}
 	if !e.Complete {
 		return ErrPartial

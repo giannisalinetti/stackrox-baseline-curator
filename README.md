@@ -12,6 +12,7 @@ Use Go 1.26.11 or later. Tests run against a local TLS server and require no Cen
 
 ```sh
 go test ./...
+go build -o curator ./cmd/curator
 go build -o stackrox-collector ./cmd/collector
 ./stackrox-collector -help
 ```
@@ -26,13 +27,19 @@ go run ./cmd/replay internal/review/testdata/complete.json "$work/review"
 cat "$work/review/analysis.md"
 ```
 
-Replay writes a Markdown report, sanitized evidence (`evidence.json`) and a [versioned proposal](docs/proposal.schema.json) (`recommendations.yaml`) to a new directory. It compares observed connections with baseline entries, including peers of quiet deployments. All decisions are deferred until investigation is implemented.
+Replay writes a Markdown report, sanitized evidence (`evidence.json`) and a [versioned proposal](docs/proposal.schema.json) (`recommendations.yaml`) to a new directory. It compares observed connections with baseline entries, including peers of quiet deployments. Replay does not invoke a model and always defers decisions.
 
 To see how a missing baseline affects the report, use `partial.json` instead of `complete.json` and choose a new output directory. Replay writes the report and exits 1. Missing membership is **unknown**, not evidence that a peer was excluded.
 
 ## Sprint 3: investigate a snapshot
 
 [Run the ADK investigator](docs/investigation.md) to review observed forbidden peers and opposing baseline entries. The Go validator checks model claims against the snapshot. Findings are advisory; all baseline actions still defer. Automated tests use simulated responses. A live Claude Opus 5.6 run on the synthetic snapshot flagged both sides of one mismatch and deferred all five decisions.
+
+## Sprint 4: run on OpenShift and publish a review
+
+For the non-production workshop, use the [Anthropic configuration](docs/publication.md#anthropic-workshop). It uses Claude Opus 5.6 with an OpenShift Secret and needs no OpenShift AI endpoint.
+
+`curator analyze` accepts a saved snapshot or a live cluster. Add `-publish owner/repository` to open a PR in a **private** GitHub review repository with protected `main`. Without that flag, the review stays local. The [OpenShift runbook](docs/publication.md) covers the image, a suspended daily CronJob, manual Jobs, credentials and retries. No apply or merge operation is implemented.
 
 ## Capture a network graph
 

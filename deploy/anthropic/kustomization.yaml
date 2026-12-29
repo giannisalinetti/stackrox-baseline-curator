@@ -1,0 +1,8 @@
+# Non-production only. The same image and Job template serve both providers.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../openshift
+patches:
+  - path: settings.yaml
+  - path: cronjob.yaml

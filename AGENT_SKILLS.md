@@ -1,6 +1,6 @@
 # Curator capability catalog
 
-These are design contracts for the [GitOps workflow](docs/architecture.md), not six autonomous agents. Only investigation and recommendation use Google ADK. The [collector](docs/collector.md) is a prototype; publication and application are planned.
+These are design contracts for the [GitOps workflow](docs/architecture.md), not six autonomous agents. Only investigation and recommendation use Google ADK. [Collection](docs/collector.md) and opt-in [GitHub publication](docs/publication.md) are implemented. Application is planned.
 
 | Capability | Owner | Boundary |
 | --- | --- | --- |

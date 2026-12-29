@@ -1,6 +1,6 @@
 # StackRox Baseline Curator — GitOps specification
 
-Status: [Collector](docs/collector.md) live reads validated on RHACS 5.0.2. [Offline replay](docs/replay.md) demonstrated with synthetic snapshots. [Snapshot investigation](docs/investigation.md) demonstrated with Claude on synthetic data. Git publication and apply are not implemented.
+Status: [Collector](docs/collector.md) live reads validated on RHACS 5.0.2. [Offline replay](docs/replay.md) demonstrated with synthetic snapshots. [Snapshot investigation](docs/investigation.md) demonstrated with Claude on synthetic data. [GitHub publication](docs/publication.md) is opt-in. Apply is not implemented.
 
 ## 1. Purpose and agreed requirements
 
@@ -128,7 +128,7 @@ Six two-week planning increments, not delivery commitments. Each sprint ends wit
 | 1 — Central contract (live demo passed) | Retain Go collector, TLS tests and synthetic fixtures. Confirm installed version, access, filters, retention, initialization and peer semantics. | Compare live scoped reads with known inventory; document gaps. Verified on RHACS 5.0.2; [coverage limits](docs/collector.md#live-validation--rhacs-502) recorded (AC 1). |
 | 2 — Evidence and proposal (offline demo passed) | Normalize inventory, stable IDs and membership. Define YAML schema, sanitized evidence and Markdown renderer. | Replay two snapshots, including a quiet deployment and missing partition (AC 2). |
 | 3 — ADK investigation (demo passed) | Integrate a single investigator, scoped tools, local ATT&CK references, provider adapters and Go validation. | Detect a suspicious learned flow, defer uncertainty and handle inference failure (AC 3–4). |
-| 4 — Git publication | Package analyze for manual Jobs and CronJobs. Publish branches and PRs with deduplication and separate credentials. | Retry a scheduled and manual run without losing human edits (AC 5). |
+| 4 — Git publication (local tests and server dry-run passed) | Package analyze for manual Jobs and CronJobs. Publish branches and PRs with deduplication and separate credentials. | Retry a scheduled and manual run without losing human edits (AC 5). |
 | 5 — Protected review and preview | Configure branch protections and offline apply validation. Bind proposals and evidence to reviewed revisions. | Demonstrate edits, rejection, stale review invalidation and offline preview without privileged secrets (AC 6–7). |
 | 6 — Apply and pilot | Implement deterministic translation, scoped updates, verification, retry handling and CI reporting. | Exercise failure cases against fixtures, then pilot on an authorized test Central with verified contracts (AC 8–10). |
 

@@ -3,16 +3,11 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
-	"net/http"
-	"net/url"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/giannisalinetti/stackrox-baseline-curator/internal/central"
@@ -60,25 +55,7 @@ func run() error {
 		}
 		opt.Since = t
 	}
-	addr := strings.TrimSpace(os.Getenv("ROX_CENTRAL_ADDRESS"))
-	if !strings.Contains(addr, "://") {
-		addr = "https://" + addr
-	}
-	u, err := url.Parse(addr)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
-		return errors.New("ROX_CENTRAL_ADDRESS must be an HTTPS host[:port]")
-	}
-	token := strings.TrimSpace(os.Getenv("ROX_READ_TOKEN"))
-	if token == "" {
-		return errors.New("ROX_READ_TOKEN is required")
-	}
-	tr, err := centralTransport(u.Hostname(), ca, serverName)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-	report, err := central.Collect(ctx, tr, "https://"+u.Host, token, opt)
+	report, err := central.CollectConfigured(context.Background(), opt, ca, serverName)
 	if err != nil {
 		return err
 	}
@@ -89,30 +66,4 @@ func run() error {
 		return errors.New("partial snapshot: see issues in JSON")
 	}
 	return nil
-}
-
-func centralTransport(host, ca, serverName string) (*http.Transport, error) {
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	if serverName != "" {
-		if host != "127.0.0.1" && host != "::1" && host != "localhost" {
-			return nil, errors.New("-tls-server-name requires a loopback Central address")
-		}
-		tr.Proxy = nil
-	}
-	tr.TLSClientConfig = &tls.Config{ServerName: serverName}
-	if ca != "" {
-		pem, err := os.ReadFile(ca)
-		if err != nil {
-			return nil, err
-		}
-		pool, err := x509.SystemCertPool()
-		if err != nil {
-			return nil, err
-		}
-		if !pool.AppendCertsFromPEM(pem) {
-			return nil, errors.New("invalid CA bundle")
-		}
-		tr.TLSClientConfig.RootCAs = pool
-	}
-	return tr, nil
 }

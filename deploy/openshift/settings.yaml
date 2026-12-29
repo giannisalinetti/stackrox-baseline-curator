@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: curator-settings
+data:
+  ROX_CENTRAL_ADDRESS: central.stackrox.svc:443
+  CLUSTER_ID: replace-with-cluster-id
+  TARGET_NAMESPACE: stackrox
+  CURATOR_INFERENCE_URL: https://inference.models.svc:8443/v1
+  CURATOR_MODEL: replace-with-served-model
+  REVIEW_REPOSITORY: replace-owner/private-baseline-reviews
